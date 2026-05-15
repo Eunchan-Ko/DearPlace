@@ -7,8 +7,8 @@ class Place(models.Model):
     category = models.CharField(max_length=50, blank=True)
     address = models.CharField(max_length=255)
 
-    lattitude = models.DecimalField(max_digits=9, decimal_places=6, null=True)
-    longtitude = models.DecimalField(max_digits=9, decimal_places=6, null=True)
+    lattitude = models.DecimalField(max_digits=12, decimal_places=8, null=True)
+    longtitude = models.DecimalField(max_digits=12, decimal_places=8, null=True)
 
     t_place_url = models.URLField(blank=True)
     rating_avg = models.FloatField(default=0.0)
