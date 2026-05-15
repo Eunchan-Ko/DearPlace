@@ -1,0 +1,977 @@
+[
+{
+  "model": "places.place",
+  "pk": 1,
+  "fields": {
+    "name": "산모퉁이",
+    "category": "카페기타",
+    "address": "서울 종로구 백석동길 153",
+    "lattitude": "37.59542287",
+    "longtitude": "126.96793783",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 2,
+  "fields": {
+    "name": "산모퉁이 주차장",
+    "category": "카페기타",
+    "address": "서울 종로구 백석동길 153",
+    "lattitude": "37.59589504",
+    "longtitude": "126.96816002",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 3,
+  "fields": {
+    "name": "더숲초소책방",
+    "category": "테마카페",
+    "address": "서울 종로구 인왕산로 172",
+    "lattitude": "37.58595168",
+    "longtitude": "126.96424399",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 4,
+  "fields": {
+    "name": "더숲초소책방 주차장",
+    "category": "테마카페",
+    "address": "서울 종로구 인왕산로 172",
+    "lattitude": "37.58584058",
+    "longtitude": "126.96413290",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 5,
+  "fields": {
+    "name": "삼청각",
+    "category": "문화생활시설기타",
+    "address": "서울 성북구 대사관로 3",
+    "lattitude": "37.59736738",
+    "longtitude": "126.98413075",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 6,
+  "fields": {
+    "name": "삼청각 정문",
+    "category": "문화생활시설기타",
+    "address": "서울 성북구 대사관로 3",
+    "lattitude": "37.59658969",
+    "longtitude": "126.98426964",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 7,
+  "fields": {
+    "name": "삼청각 후문",
+    "category": "문화생활시설기타",
+    "address": "서울 성북구 대사관로 3",
+    "lattitude": "37.59675635",
+    "longtitude": "126.98485292",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 8,
+  "fields": {
+    "name": "테라로사 광화문점",
+    "category": "카페기타",
+    "address": "서울 종로구 종로1길 50",
+    "lattitude": "37.57481436",
+    "longtitude": "126.97968735",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 9,
+  "fields": {
+    "name": "테라로사 광화문점 주차장",
+    "category": "카페기타",
+    "address": "서울 종로구 종로1길 50",
+    "lattitude": "37.57520320",
+    "longtitude": "126.97904850",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 10,
+  "fields": {
+    "name": "블루보틀 삼청카페",
+    "category": "카페기타",
+    "address": "서울 종로구 북촌로5길 76",
+    "lattitude": "37.58014710",
+    "longtitude": "126.98085375",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 11,
+  "fields": {
+    "name": "클럽에스프레소",
+    "category": "커피전문점",
+    "address": "서울 종로구 창의문로 132",
+    "lattitude": "37.59267315",
+    "longtitude": "126.96596587",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 12,
+  "fields": {
+    "name": "스타벅스 스페이스본점",
+    "category": "커피전문점",
+    "address": "서울 종로구 사직로8길 4",
+    "lattitude": "37.57509192",
+    "longtitude": "126.96924384",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 13,
+  "fields": {
+    "name": "스타벅스 스페이스본점 주차장",
+    "category": "커피전문점",
+    "address": "서울 종로구 사직로8길 4",
+    "lattitude": "37.57509192",
+    "longtitude": "126.96924384",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 14,
+  "fields": {
+    "name": "스타벅스 환구단점",
+    "category": "커피전문점",
+    "address": "서울 중구 소공로 112",
+    "lattitude": "37.56451000",
+    "longtitude": "126.97913213",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 15,
+  "fields": {
+    "name": "스타벅스 퍼시픽타워점",
+    "category": "커피전문점",
+    "address": "서울 중구 세종대로9길 41",
+    "lattitude": "37.56131581",
+    "longtitude": "126.97299389",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 16,
+  "fields": {
+    "name": "스타벅스 퍼시픽타워점 주차장",
+    "category": "커피전문점",
+    "address": "서울 중구 세종대로9길 41",
+    "lattitude": "37.56131582",
+    "longtitude": "126.97343830",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 17,
+  "fields": {
+    "name": "스코프 부암점",
+    "category": "카페기타",
+    "address": "서울 종로구 창의문로 149",
+    "lattitude": "37.59314528",
+    "longtitude": "126.96357718",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 18,
+  "fields": {
+    "name": "스태픽스",
+    "category": "카페기타",
+    "address": "서울 종로구 사직로9길 22",
+    "lattitude": "37.57748051",
+    "longtitude": "126.96785501",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 19,
+  "fields": {
+    "name": "스태픽스 주차장",
+    "category": "카페기타",
+    "address": "서울 종로구 사직로9길 22",
+    "lattitude": "37.57756383",
+    "longtitude": "126.96760504",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 20,
+  "fields": {
+    "name": "스타벅스 적선점",
+    "category": "커피전문점",
+    "address": "서울 종로구 새문안로5길 55",
+    "lattitude": "37.57534198",
+    "longtitude": "126.97399340",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 21,
+  "fields": {
+    "name": "스타벅스 적선점 주차장",
+    "category": "커피전문점",
+    "address": "서울 종로구 새문안로5길 55",
+    "lattitude": "37.57534198",
+    "longtitude": "126.97399340",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 22,
+  "fields": {
+    "name": "서울서둘째로잘하는집",
+    "category": "전통찻집",
+    "address": "서울 종로구 삼청로 122-1",
+    "lattitude": "37.58625752",
+    "longtitude": "126.98182571",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 23,
+  "fields": {
+    "name": "더베이커스테이블",
+    "category": "카페기타",
+    "address": "서울 용산구 녹사평대로 244-1",
+    "lattitude": "37.53942973",
+    "longtitude": "126.98743764",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 24,
+  "fields": {
+    "name": "카페마마스 광화문점",
+    "category": "카페기타",
+    "address": "서울 종로구 종로1길 50",
+    "lattitude": "37.57473103",
+    "longtitude": "126.97902074",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 25,
+  "fields": {
+    "name": "카페마마스 광화문점 주차장",
+    "category": "카페기타",
+    "address": "서울 종로구 종로1길 50",
+    "lattitude": "37.57520320",
+    "longtitude": "126.97913183",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 26,
+  "fields": {
+    "name": "스타벅스 주얼리시티점",
+    "category": "커피전문점",
+    "address": "서울 종로구 종로 183",
+    "lattitude": "37.57142620",
+    "longtitude": "126.99821353",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 27,
+  "fields": {
+    "name": "스타벅스 주얼리시티점 주차장",
+    "category": "커피전문점",
+    "address": "서울 종로구 종로 183",
+    "lattitude": "37.57164840",
+    "longtitude": "126.99801910",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 28,
+  "fields": {
+    "name": "어니언 안국점",
+    "category": "카페기타",
+    "address": "서울 종로구 계동길 5",
+    "lattitude": "37.57745307",
+    "longtitude": "126.98646443",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 29,
+  "fields": {
+    "name": "테르트르",
+    "category": "카페기타",
+    "address": "서울 종로구 낙산5길 46",
+    "lattitude": "37.57820343",
+    "longtitude": "127.01121215",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 30,
+  "fields": {
+    "name": "비파티세리 공덕점",
+    "category": "카페기타",
+    "address": "서울 마포구 마포대로14길 4",
+    "lattitude": "37.54862252",
+    "longtitude": "126.95505144",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 31,
+  "fields": {
+    "name": "K FOOD EXPRESS 명동중앙로점",
+    "category": "세계요리",
+    "address": "서울 중구 명동10길 7-9",
+    "lattitude": "37.56353801",
+    "longtitude": "126.98571489",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 32,
+  "fields": {
+    "name": "해마루푸드",
+    "category": "한식",
+    "address": "서울 용산구 원효로90길 11",
+    "lattitude": "37.54040152",
+    "longtitude": "126.96971701",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 33,
+  "fields": {
+    "name": "Kosher E Food",
+    "category": "전문음식점",
+    "address": "서울 용산구 회나무로26길 43",
+    "lattitude": "37.53854099",
+    "longtitude": "126.98993744",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 34,
+  "fields": {
+    "name": "영광FOOD",
+    "category": "업종별기업기타",
+    "address": "서울 용산구 한강대로39길 16",
+    "lattitude": "37.53106925",
+    "longtitude": "126.96838406",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 35,
+  "fields": {
+    "name": "K FOOD EXPRESS 케이푸드익스프레스홍대점",
+    "category": "세계요리",
+    "address": "서울 마포구 와우산로27길 62",
+    "lattitude": "37.55528788",
+    "longtitude": "126.92538729",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 36,
+  "fields": {
+    "name": "우리와푸드 고원돈대리점",
+    "category": "음식료업",
+    "address": "서울 성동구 마장로29길 41",
+    "lattitude": "37.56976042",
+    "longtitude": "127.03662674",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 37,
+  "fields": {
+    "name": "얼음꽃 Food Universe",
+    "category": "음식료기타",
+    "address": "서울 서대문구 거북골로16길 8",
+    "lattitude": "37.57684069",
+    "longtitude": "126.91163794",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 38,
+  "fields": {
+    "name": "삼삼푸드앤드링스",
+    "category": "한식",
+    "address": "서울 강남구 강남대로140길 6",
+    "lattitude": "37.51368332",
+    "longtitude": "127.02101864",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 39,
+  "fields": {
+    "name": "좋은날Food",
+    "category": "음식점기타",
+    "address": "서울 광진구 동일로68길 31",
+    "lattitude": "37.56248422",
+    "longtitude": "127.07748434",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 40,
+  "fields": {
+    "name": "한성meat and food",
+    "category": "농수축산물점",
+    "address": "서울 서초구 반포대로9길 52",
+    "lattitude": "37.48304777",
+    "longtitude": "127.00879840",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 41,
+  "fields": {
+    "name": "명가Food&Delivery",
+    "category": "한식",
+    "address": "서울 관악구 청림길 5",
+    "lattitude": "37.48837958",
+    "longtitude": "126.95858060",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 42,
+  "fields": {
+    "name": "G FOOD",
+    "category": "업종별기업기타",
+    "address": "서울 동대문구 장한로20길 7",
+    "lattitude": "37.56926109",
+    "longtitude": "127.07051256",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 43,
+  "fields": {
+    "name": "웅이네 Food Market",
+    "category": "음식료업",
+    "address": "서울 관악구 성현로 80",
+    "lattitude": "37.48974039",
+    "longtitude": "126.95058129",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 44,
+  "fields": {
+    "name": "Song Long Food",
+    "category": "음식점기타",
+    "address": "서울 광진구 동일로18길 53",
+    "lattitude": "37.53934781",
+    "longtitude": "127.06590272",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 45,
+  "fields": {
+    "name": "해담food",
+    "category": "슈퍼\\/마트 기타",
+    "address": "서울 동작구 남부순환로255가길 9",
+    "lattitude": "37.47685338",
+    "longtitude": "126.97174639",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 46,
+  "fields": {
+    "name": "소담푸드",
+    "category": "한식",
+    "address": "서울 강서구 화곡로66길 182",
+    "lattitude": "37.55403691",
+    "longtitude": "126.86261527",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 47,
+  "fields": {
+    "name": "맛나김밥",
+    "category": "분식",
+    "address": "서울 강서구 화곡로66길 162",
+    "lattitude": "37.55453683",
+    "longtitude": "126.86158757",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 48,
+  "fields": {
+    "name": "악마의커피앤푸드",
+    "category": "카페기타",
+    "address": "서울 관악구 관천로26길 103",
+    "lattitude": "37.48910115",
+    "longtitude": "126.92675014",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 49,
+  "fields": {
+    "name": "오렌지Food",
+    "category": "분식",
+    "address": "서울 관악구 난곡로 233",
+    "lattitude": "37.47510260",
+    "longtitude": "126.91655702",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 50,
+  "fields": {
+    "name": "성찬푸드",
+    "category": "한식",
+    "address": "서울 양천구 곰달래로 25",
+    "lattitude": "37.53003921",
+    "longtitude": "126.83553508",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 51,
+  "fields": {
+    "name": "5NM FOOD",
+    "category": "한식",
+    "address": "서울 강서구 강서로33길 16",
+    "lattitude": "37.54201010",
+    "longtitude": "126.83878445",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 52,
+  "fields": {
+    "name": "덮밥하는중",
+    "category": "한식",
+    "address": "서울 강서구 마곡중앙6로 10",
+    "lattitude": "37.56053554",
+    "longtitude": "126.82820156",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 53,
+  "fields": {
+    "name": "S&D FOOD",
+    "category": "호프",
+    "address": "서울 구로구 경서로3길 4",
+    "lattitude": "37.50004308",
+    "longtitude": "126.85706174",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 54,
+  "fields": {
+    "name": "K1 Food",
+    "category": "분식",
+    "address": "서울 송파구 가락로 50",
+    "lattitude": "37.49926978",
+    "longtitude": "127.10201168",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 55,
+  "fields": {
+    "name": "준food",
+    "category": "한식",
+    "address": "서울 양천구 월정로42길 10",
+    "lattitude": "37.54028798",
+    "longtitude": "126.83331278",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 56,
+  "fields": {
+    "name": "장위동유성집 본점",
+    "category": "한식",
+    "address": "서울 성북구 화랑로 118",
+    "lattitude": "37.60403436",
+    "longtitude": "127.04479169",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 57,
+  "fields": {
+    "name": "장원산꽃게 월곡동본점",
+    "category": "전문음식점",
+    "address": "서울 성북구 오패산로 13",
+    "lattitude": "37.60345096",
+    "longtitude": "127.03715352",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 58,
+  "fields": {
+    "name": "메리킹 서울북부점",
+    "category": "샤브샤브",
+    "address": "서울 성북구 종암로 167",
+    "lattitude": "37.60472848",
+    "longtitude": "127.03115403",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 59,
+  "fields": {
+    "name": "미아리우동집 본점",
+    "category": "일식",
+    "address": "서울 성북구 종암로 176",
+    "lattitude": "37.60561728",
+    "longtitude": "127.03173728",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 60,
+  "fields": {
+    "name": "VIPS 현대백화점미아점",
+    "category": "패밀리레스토랑",
+    "address": "서울 성북구 동소문로 315",
+    "lattitude": "37.60836690",
+    "longtitude": "127.02876525",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 61,
+  "fields": {
+    "name": "채화정 본점",
+    "category": "한식",
+    "address": "서울 성북구 오패산로3길 9",
+    "lattitude": "37.60400644",
+    "longtitude": "127.03651467",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 62,
+  "fields": {
+    "name": "명륜진사갈비 월곡점",
+    "category": "한식",
+    "address": "서울 성북구 오패산로10길 30",
+    "lattitude": "37.60522855",
+    "longtitude": "127.03837558",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 63,
+  "fields": {
+    "name": "지호한방삼계탕 미아점",
+    "category": "한식",
+    "address": "서울 성북구 월계로 14",
+    "lattitude": "37.60950572",
+    "longtitude": "127.03190382",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 64,
+  "fields": {
+    "name": "버거킹 종암점",
+    "category": "패스트푸드",
+    "address": "서울 성북구 종암로 123",
+    "lattitude": "37.60100673",
+    "longtitude": "127.03318173",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 65,
+  "fields": {
+    "name": "코바코 월곡코업스타클래스점",
+    "category": "일식",
+    "address": "서울 성북구 화랑로 76",
+    "lattitude": "37.60153458",
+    "longtitude": "127.04065325",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 66,
+  "fields": {
+    "name": "소담촌 미아사거리점",
+    "category": "한식",
+    "address": "서울 강북구 월계로 3",
+    "lattitude": "37.60956124",
+    "longtitude": "127.03059839",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 67,
+  "fields": {
+    "name": "파리바게뜨 월곡동아점",
+    "category": "제과점",
+    "address": "서울 성북구 장월로1길 33",
+    "lattitude": "37.60678407",
+    "longtitude": "127.04612483",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 68,
+  "fields": {
+    "name": "고센기와집갈비",
+    "category": "한식",
+    "address": "서울 성북구 화랑로25길 18",
+    "lattitude": "37.60939498",
+    "longtitude": "127.05223531",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 69,
+  "fields": {
+    "name": "보배반점 하월곡본점[중식]",
+    "category": "중식",
+    "address": "서울 성북구 종암로 184",
+    "lattitude": "37.60633941",
+    "longtitude": "127.03148728",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 70,
+  "fields": {
+    "name": "파리바게뜨 월곡역점",
+    "category": "제과점",
+    "address": "서울 성북구 화랑로11길 7",
+    "lattitude": "37.60278444",
+    "longtitude": "127.04137537",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 71,
+  "fields": {
+    "name": "뚜레쥬르 상월곡역점",
+    "category": "제과점",
+    "address": "서울 성북구 화랑로 186",
+    "lattitude": "37.60745074",
+    "longtitude": "127.05104103",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 72,
+  "fields": {
+    "name": "본죽 월곡점",
+    "category": "죽",
+    "address": "서울 성북구 오패산로 46",
+    "lattitude": "37.60725606",
+    "longtitude": "127.03676456",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 73,
+  "fields": {
+    "name": "SUBWAY 동덕여대점",
+    "category": "패스트푸드",
+    "address": "서울 성북구 화랑로13길 10",
+    "lattitude": "37.60386768",
+    "longtitude": "127.04273633",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 74,
+  "fields": {
+    "name": "빌라드코스테스",
+    "category": "세계요리",
+    "address": "서울 성북구 화랑로5길 4",
+    "lattitude": "37.60270108",
+    "longtitude": "127.03909781",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+},
+{
+  "model": "places.place",
+  "pk": 75,
+  "fields": {
+    "name": "명가해물짬뽕전문점[중식]",
+    "category": "중식",
+    "address": "서울 성북구 오패산로 13",
+    "lattitude": "37.60339541",
+    "longtitude": "127.03726462",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+}
+]
