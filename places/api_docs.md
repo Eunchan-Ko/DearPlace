@@ -78,3 +78,37 @@ SK Tmap OpenAPI를 활용하여 입력한 키워드로 장소를 검색한 후, 
   "error": "에러 메시지 내용"
 }
 ```
+## 📌 장소 리스트 조회
+- **URL:** `http://localhost:8000/places/api/get/`
+- **Method:** `GET`
+- **Headers:** - `Content-Type: application/json`
+### 1. 성공 (200 OK)
+```json
+[
+  {
+    "id": 1,
+    "name": "스타벅스 강남R점",
+    "category": "커피전문점",
+    "address": "서울특별시 강남구 강남대로 390",
+    "lattitude": "37.497942",
+    "longtitude": "127.027621",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  },
+  {
+    "id": 2,
+    "name": "스타벅스 강남역신분당선역사점",
+    "category": "커피전문점",
+    "address": "서울특별시 강남구 강남대로 396",
+    "lattitude": "37.496732",
+    "longtitude": "127.028213",
+    "t_place_url": "",
+    "rating_avg": 0.0
+  }
+]
+```### 2. 서버 에러 (500 Internal Server Error)
+```json
+{
+  "error": "에러 메시지 내용"
+}
+```
