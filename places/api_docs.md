@@ -1,4 +1,8 @@
 # API 문서
+바로가기
+- [📌 장소 검색 및 생성 API (Create Place)](#-장소-검색-및-생성-api-create-place)
+- [📌 장소 리스트 조회](#-장소-리스트-조회)
+
 ## 📌 장소 검색 및 생성 API (Create Place)
 
 SK Tmap OpenAPI를 활용하여 입력한 키워드로 장소를 검색한 후, 중복되지 않은 장소 데이터를 데이터베이스에 자동으로 저장하는 API입니다.
