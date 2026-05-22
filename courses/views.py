@@ -10,7 +10,7 @@ from rest_framework.decorators import api_view
 from dotenv import load_dotenv
 
 # OpenAI 라이브러리 추가
-from openai import OpenAI 
+# from openai import OpenAI 
 
 from .models import Course, CourseDetail, Review
 from .serializers import CourseSerializer, ReviewSerializer
