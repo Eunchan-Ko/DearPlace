@@ -80,22 +80,30 @@
                         <button class="tab-btn" :class="{ active: activeTab === 'hearts' }" @click="activeTab = 'hearts'">
                             내가 찜한 곳 ([[ heartedPlaces.length ]])
                         </button>
+                        <button class="tab-btn" :class="{ active: activeTab === 'pins' }" @click="activeTab = 'pins'">
+                            오늘의픽 ([[ pinnedPlaces.length ]])
+                        </button>
                     </div>
                 </div>
 
                 <!-- Tab content: Search Results -->
                 <div class="places-list" v-show="activeTab === 'results'">
-                    <div class="place-item" v-for="(p, idx) in searchResults" :key="p.id || idx" :class="{ focused: focusedPlaceId === p.id }" @click="focusPlace(p)">
+                    <div class="place-item" v-for="(p, idx) in searchResults" :key="p.id || idx" :class="{ focused: isFocused(p) }" @click="focusPlace(p)">
                         <div class="place-info-col">
                             <span class="place-category">[[ p.category ]]</span>
                             <h4 class="place-title">[[ p.name ]]</h4>
                             <span class="place-subinfo">[[ p.address ]]</span>
                         </div>
-                        <button class="heart-button" :class="{ active: isHearted(p) }" @click.stop="toggleHeart(p)">
-                            <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-                            </svg>
-                        </button>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <button class="heart-button" :class="{ active: isPinned(p) }" style="background: transparent; border: none; font-size: 1.2rem; cursor: pointer; filter: grayscale(100%); transition: filter 0.2s;" :style="isPinned(p) ? 'filter: none;' : ''" @click.stop="togglePin(p)" title="핵심 장소로 핀 설정">
+                                📍
+                            </button>
+                            <button class="heart-button" :class="{ active: isHearted(p) }" @click.stop="toggleHeart(p)">
+                                <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                     
                     <div class="list-placeholder" v-if="searchResults.length === 0">
@@ -110,17 +118,22 @@
 
                 <!-- Tab content: Hearted Places -->
                 <div class="places-list" v-show="activeTab === 'hearts'">
-                    <div class="place-item" v-for="h in heartedPlaces" :key="h.id" :class="{ focused: focusedPlaceId === h.place.id }" @click="focusPlace(h.place)">
+                    <div class="place-item" v-for="h in heartedPlaces" :key="h.id" :class="{ focused: isFocused(h.place) }" @click="focusPlace(h.place)">
                         <div class="place-info-col">
                             <span class="place-category">[[ h.place.category ]]</span>
                             <h4 class="place-title">[[ h.place.name ]]</h4>
                             <span class="place-subinfo">[[ h.place.address ]]</span>
                         </div>
-                        <button class="heart-button active" @click.stop="toggleHeart(h.place)">
-                            <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-                            </svg>
-                        </button>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <button class="heart-button" :class="{ active: isPinned(h.place) }" style="background: transparent; border: none; font-size: 1.2rem; cursor: pointer; filter: grayscale(100%); transition: filter 0.2s;" :style="isPinned(h.place) ? 'filter: none;' : ''" @click.stop="togglePin(h.place)" title="핵심 장소로 핀 설정">
+                                📍
+                            </button>
+                            <button class="heart-button active" @click.stop="toggleHeart(h.place)">
+                                <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                     
                     <div class="list-placeholder" v-if="heartedPlaces.length === 0">
@@ -128,6 +141,35 @@
                             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
                         </svg>
                         <p>찜한 장소가 없습니다. 하트를 눌러 데이트 코스에 포함할 장소를 찜해 보세요!</p>
+                    </div>
+                </div>
+
+                <!-- Tab content: Pinned Places (오늘의픽) -->
+                <div class="places-list" v-show="activeTab === 'pins'">
+                    <div class="place-item" v-for="(p, idx) in pinnedPlaces" :key="p.id || idx" :class="{ focused: isFocused(p) }" @click="focusPlace(p)">
+                        <div class="place-info-col">
+                            <span class="place-category">[[ p.category ]]</span>
+                            <h4 class="place-title">[[ p.name ]]</h4>
+                            <span class="place-subinfo">[[ p.address ]]</span>
+                        </div>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <button class="heart-button" :class="{ active: isPinned(p) }" style="background: transparent; border: none; font-size: 1.2rem; cursor: pointer; filter: grayscale(100%); transition: filter 0.2s;" :style="isPinned(p) ? 'filter: none;' : ''" @click.stop="togglePin(p)" title="핵심 장소로 핀 설정">
+                                📍
+                            </button>
+                            <button class="heart-button" :class="{ active: isHearted(p) }" @click.stop="toggleHeart(p)">
+                                <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="list-placeholder" v-if="pinnedPlaces.length === 0">
+                        <svg class="placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                            <circle cx="12" cy="10" r="3"></circle>
+                        </svg>
+                        <p>오늘의 픽 장소가 없습니다. 검색이나 찜 목록에서 📍 버튼을 눌러 코스 생성에 포함할 장소를 선택해주세요.</p>
                     </div>
                 </div>
 
@@ -166,7 +208,7 @@
     <!-- Vue 3 Global Build CDN -->
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <!-- Kakao Map SDK -->
-    <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey={{ KAKAO_MAP_JS_KEY }}&autoload=false"></script>
+    <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey={{ KAKAO_MAP_JS_KEY }}&libraries=services&autoload=false"></script>
     <!-- Page Specific Script -->
     <script src="{% static 'places/js/search.js' %}"></script>
 </body>
