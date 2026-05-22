@@ -1,0 +1,16 @@
+from django.urls import path
+from . import views
+
+app_name = 'courses'
+
+urlpatterns = [
+    path('courses/<int:course_id>/', views.course_detail_page, name='course_detail_page'),
+    
+    # API endpoints
+    path('api/courses/popular/', views.get_popular_courses, name='get_popular_courses'),
+    path('api/courses/<int:course_id>/', views.get_course_detail, name='get_course_detail'),
+    path('api/courses/<int:course_id>/update/', views.update_course, name='update_course'),
+    path('api/courses/review/', views.create_course_review, name='create_course_review'),
+    path('api/generate-course-personalized/', views.generate_course_personalized, name='generate_course_personalized'),
+    path('api/generate-course/', views.generate_course, name='generate_course'),
+]

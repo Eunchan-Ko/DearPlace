@@ -1,0 +1,173 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DearPlace Workspace - 데이트 장소 탐색 및 찜하기</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Global CSS -->
+    <link rel="stylesheet" href="{% static 'css/common.css' %}">
+    <!-- Page Specific CSS -->
+    <link rel="stylesheet" href="{% static 'places/css/search.css' %}">
+</head>
+<body>
+    <!-- Ambient Background Glows -->
+    <div class="bg-glow bg-glow-1"></div>
+    <div class="bg-glow bg-glow-2"></div>
+    <div class="bg-glow bg-glow-3"></div>
+
+    <!-- Main Container -->
+    <main class="app-container" id="app" v-cloak>
+        {% csrf_token %}
+        
+        <!-- Header -->
+        <header class="app-header">
+            <a href="/" class="logo">
+                <svg class="logo-icon animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/>
+                    <circle cx="12" cy="10" r="3"/>
+                </svg>
+                <span class="logo-text">DearPlace</span>
+            </a>
+            
+            <!-- User switcher -->
+            <div class="user-switch-bar">
+                <div class="user-badge-mini" v-if="user">
+                    <span>👤</span>
+                    <span>[[ user.username ]]</span>
+                    <span class="header-tag" style="padding: 0.15rem 0.5rem; font-size: 0.7rem; margin-left: 0.25rem;">[[ user.total_points ]]p</span>
+                </div>
+                <select class="user-select-dropdown" v-model="selectedUser" @change="switchUser">
+                    <option v-for="u in usersList" :value="u.username">[[ u.username === 'cheolsu' ? '👦 철수' : '👧 민지' ]]</option>
+                </select>
+            </div>
+        </header>
+
+        <!-- Sidebar and Map split layout -->
+        <div class="dashboard-layout">
+            
+            <!-- Left sidebar panel -->
+            <div class="sidebar-panel" :style="sidebarStyle">
+                <!-- Drag Handle for Mobile Bottom Sheet -->
+                <div class="sheet-drag-handle" @mousedown="startDrag" @touchstart="startDrag">
+                    <div class="handle-bar"></div>
+                </div>
+                
+                <!-- Search bar control card -->
+                <div class="search-control-card">
+                    <div style="margin-bottom: 0.75rem;">
+                        <span class="header-tag" style="font-size: 0.7rem; padding: 0.25rem 0.6rem;">[[ region ]] [[ getThemeLabel() ]]</span>
+                    </div>
+                    <div class="search-input-wrapper">
+                        <input type="text" v-model="searchQuery" placeholder="성수동 맛집, 서면 카페 등을 검색하세요..." @keyup.enter="searchPlaces">
+                        <button class="btn btn-primary" @click="searchPlaces" :disabled="searching">
+                            <span v-if="!searching">검색</span>
+                            <span v-else class="spinner" style="width: 1rem; height: 1rem; border-width: 2px;"></span>
+                        </button>
+                    </div>
+                    
+                    <!-- Tabs -->
+                    <div class="tabs-header">
+                        <button class="tab-btn" :class="{ active: activeTab === 'results' }" @click="activeTab = 'results'">
+                            검색 결과 ([[ searchResults.length ]])
+                        </button>
+                        <button class="tab-btn" :class="{ active: activeTab === 'hearts' }" @click="activeTab = 'hearts'">
+                            내가 찜한 곳 ([[ heartedPlaces.length ]])
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tab content: Search Results -->
+                <div class="places-list" v-show="activeTab === 'results'">
+                    <div class="place-item" v-for="(p, idx) in searchResults" :key="p.id || idx" :class="{ focused: focusedPlaceId === p.id }" @click="focusPlace(p)">
+                        <div class="place-info-col">
+                            <span class="place-category">[[ p.category ]]</span>
+                            <h4 class="place-title">[[ p.name ]]</h4>
+                            <span class="place-subinfo">[[ p.address ]]</span>
+                        </div>
+                        <button class="heart-button" :class="{ active: isHearted(p) }" @click.stop="toggleHeart(p)">
+                            <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                            </svg>
+                        </button>
+                    </div>
+                    
+                    <div class="list-placeholder" v-if="searchResults.length === 0">
+                        <svg class="placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" y1="8" x2="12" y2="12"/>
+                            <line x1="12" y1="16" x2="12.01" y2="16"/>
+                        </svg>
+                        <p>검색 결과가 없습니다. 위에 키워드를 입력하여 장소를 검색하세요.</p>
+                    </div>
+                </div>
+
+                <!-- Tab content: Hearted Places -->
+                <div class="places-list" v-show="activeTab === 'hearts'">
+                    <div class="place-item" v-for="h in heartedPlaces" :key="h.id" :class="{ focused: focusedPlaceId === h.place.id }" @click="focusPlace(h.place)">
+                        <div class="place-info-col">
+                            <span class="place-category">[[ h.place.category ]]</span>
+                            <h4 class="place-title">[[ h.place.name ]]</h4>
+                            <span class="place-subinfo">[[ h.place.address ]]</span>
+                        </div>
+                        <button class="heart-button active" @click.stop="toggleHeart(h.place)">
+                            <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                            </svg>
+                        </button>
+                    </div>
+                    
+                    <div class="list-placeholder" v-if="heartedPlaces.length === 0">
+                        <svg class="placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                        </svg>
+                        <p>찜한 장소가 없습니다. 하트를 눌러 데이트 코스에 포함할 장소를 찜해 보세요!</p>
+                    </div>
+                </div>
+
+                <!-- AI course builder kick widget -->
+                <div class="ai-trigger-card" v-if="region">
+                    <div class="ai-trigger-title">
+                        <span>✨ AI 초개인화 데이트 코스 킥</span>
+                    </div>
+                    <p class="ai-trigger-desc">
+                        현재 찜해둔 장소들을 핵심 거점으로 삼고, 부족한 부분은 AI가 카테고리별(명소, 카페, 맛집) 최적 동선으로 조립하여 완성형 데이트 코스를 만듭니다.
+                    </p>
+                    
+                    <button class="btn btn-primary" @click="generateCourse" :disabled="generating">
+                        <span v-if="!generating">AI 맞춤 코스 만들기</span>
+                        <span v-else class="spinner" style="width: 1.25rem; height: 1.25rem; border-width: 2px;"></span>
+                    </button>
+                    <a href="/" class="btn btn-secondary" style="text-align: center;">지역/테마 변경하기</a>
+                </div>
+
+            </div>
+
+            <!-- Right map view panel -->
+            <div class="map-view-panel">
+                <div id="map" class="map-canvas"></div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer-text">
+        <p>© 2026 DearPlace. All rights reserved.</p>
+    </footer>
+
+    <!-- Vue 3 Global Build CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Kakao Map SDK -->
+    <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey={{ KAKAO_MAP_JS_KEY }}&autoload=false"></script>
+    <!-- Page Specific Script -->
+    <script src="{% static 'places/js/search.js' %}"></script>
+</body>
+</html>

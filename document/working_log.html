@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Working Log</title>
+    <style>
+        body { font-family: sans-serif; line-height: 1.6; margin: 20px; max-width: 800px; }
+        h1 { color: #333; }
+        h2 { color: #555; border-bottom: 1px solid #ccc; padding-bottom: 5px; margin-top: 30px; }
+        ul { margin-bottom: 20px; }
+        li { margin-bottom: 5px; }
+        .commit-group { margin-bottom: 30px; }
+    </style>
+</head>
+<body>
+    <h1>작업 내역 요약 (Working Log)</h1>
+    <p>지금까지 진행된 방대한 작업들을 주제별로 나누어 커밋으로 분리했습니다.</p>
+    
+    <div class="commit-group">
+        <h2>1. 프로젝트 초기 설정 및 API 앱 추가</h2>
+        <ul>
+            <li><code>dearplace/settings.py</code>, <code>dearplace/urls.py</code> 등 메인 환경설정 수정</li>
+            <li>신규 <code>api</code> 앱 초기화 (admin, models, urls, views 등)</li>
+            <li><code>README.md</code> 추가</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>2. Accounts 앱 확장 및 사용자 기능 수정</h2>
+        <ul>
+            <li><code>accounts</code> 앱의 models, views, urls, admin 수정</li>
+            <li>유저 인증 및 관련 로직 보강</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>3. Places 앱 확장 및 프론트엔드 리소스 추가</h2>
+        <ul>
+            <li><code>places</code> 모델 및 뷰 수정, 시리얼라이저 업데이트</li>
+            <li>랜딩 페이지(landing) 및 검색 페이지(search) html, css, js 추가</li>
+            <li><code>places/utils.py</code>, <code>places/user_func.py</code> 등 기능 모듈 추가</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>4. Courses 앱 신규 개발</h2>
+        <ul>
+            <li><code>courses</code> 앱 생성 및 모델, 시리얼라이저 정의</li>
+            <li>코스 관련 views 및 urls 구성</li>
+            <li>코스 상세 페이지 html 및 js 스크립트 추가</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>5. Groups 앱 신규 개발</h2>
+        <ul>
+            <li><code>groups</code> 앱 생성, 그룹 모델 및 시리얼라이저 추가</li>
+            <li>그룹 관련 views 및 urls 구성</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>6. 공통 리소스 및 문서화</h2>
+        <ul>
+            <li>공통 로고 이미지 및 <code>common.css</code> 추가</li>
+            <li><code>document/domain_model.md</code> 작성</li>
+            <li>현재 문서 (<code>document/working_log.html</code>) 추가</li>
+        </ul>
+    </div>
+
+</body>
+</html>

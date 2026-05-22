@@ -1,47 +1,56 @@
+import os
+import requests
 from django.shortcuts import render
 from django.conf import settings
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
 
-from .models import Place
-from .serializers import PlaceSerializer
+from .models import Place, Theme, Heart
+from .serializers import PlaceSerializer, ThemeSerializer, HeartSerializer
+from groups.models import Group
+from .utils import get_current_user, seed_database
+from .user_func import search_rating
+# 1. HTML Page Renderers
+def landing_page(request):
+    seed_database()
+    kakao_js_key = getattr(settings, 'KAKAO_JS_KEY', '')
+    return render(request, 'places/landing.html', {'KAKAO_MAP_JS_KEY': kakao_js_key})
 
-import os
-import requests
-from dotenv import load_dotenv
-env_path = settings.BASE_DIR / '.env'
-load_dotenv(env_path)
-sk_openAPI_key = os.getenv('SK-openAPI-key')
 
-# Create your views here.
+def search_page(request):
+    seed_database()
+    kakao_js_key = getattr(settings, 'KAKAO_JS_KEY', '')
+    return render(request, 'places/search.html', {'KAKAO_MAP_JS_KEY': kakao_js_key})
+
+
+# 2. Place search API
 @api_view(['POST'])
 def createPlace(request):
     search_keyword = request.data.get('searchKeyword')
     if not search_keyword:
         return Response({"error": "searchKeyword가 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
-    # SK openAPI를 사용하여 장소 검색
+        
+    sk_key = getattr(settings, 'SK_OPENAPI_KEY', '')
     url = "https://apis.openapi.sk.com/tmap/pois"
-    # 통합 검색(all)으로 구현할 경우 (지역코드 불필요)
     params = {
         "version": 1,
         "searchKeyword": search_keyword,
-        "searchType": "all",             # 통합 검색으로 변경
-        "searchtypCd": "A",              # 정확도순
-        "resCoordType": "WGS84GEO",        # 결과 좌표계
-        "appKey": sk_openAPI_key,
-        "areaLLCode": "11",              # 서울특별시 지역코드
+        "searchType": "all",
+        "searchtypCd": "A",
+        "resCoordType": "WGS84GEO",
+        "appKey": sk_key,
         "count": 30,
     }
     try:
         response = requests.get(url, params=params)
-        # Tmap 응답 실패 처리
         if response.status_code != 200:
             return Response({
                 "error": "SK openAPI 요청 실패",
                 "status_code": response.status_code,
                 "detail": response.text
             }, status=status.HTTP_400_BAD_REQUEST)
+            
         place_data = response.json()
         poi_list = place_data.get('searchPoiInfo', {}).get('pois', {}).get('poi', [])
         if not poi_list:
@@ -50,42 +59,68 @@ def createPlace(request):
         saved_places = []
         errors = []
 
-        # 3. 반복문을 돌며 검색된 모든 POI 결과 저장
         for poi in poi_list:
-            # 도로명 주소 추출 후 없으면 지번 주소 조합
+            # T-map의 대/중/소분류 데이터 추출
+            upper_biz = poi.get('upperBizName', '')   # 예: 의료편의, 음식점
+            middle_biz = poi.get('middleBizName', '') # 예: 의료시설, 한식, 카페/디저트
+            lower_biz = poi.get('lowerBizName', '')   # 예: 종합병원, 커피전문점
+
+            # 1차 필터링: 데이트와 아예 무관한 대분류는 무조건 패스 (블랙리스트)
+            BANNED_UPPER = {'의료편의', '공공기관', '교통시설', '금융기관', '교육기관', '기업업종'}
+            if upper_biz in BANNED_UPPER:
+                continue
+
+            #  2차 필터링: 살아남은 대분류 중, 데이트용 중분류만 정밀 타기팅 (화이트리스트)
+            is_valid_date_spot = False
+            
+            if upper_biz == '음식점':
+                # 음식점 대분류는 '패스트푸드' 같은 별도 제외 대상을 빼고는 대부분 데이트 코스로 적합
+                if middle_biz not in {'패스트푸드기타'}: 
+                    is_valid_date_spot = True
+                    
+            elif upper_biz == '생활편의':
+                # 생활편의 중에서는 '카페/디저트'나 '쇼핑' 중 일부만 허용
+                if middle_biz in {'카페', '음식점료품점', '제과/떡/한과'}:
+                    is_valid_date_spot = True
+                    
+            elif upper_biz in {'문화오락', '관광여가'}:
+                # 극장, 미술관, 공원, 유적지 등은 모두 좋은 데이트 코스
+                is_valid_date_spot = True
+
+            # 데이트 장소 조건에 맞지 않으면 저장하지 않고 스킵
+            if not is_valid_date_spot:
+                continue
+
             new_address_list = poi.get('newAddressList', {}).get('newAddress', [])
             if new_address_list:
                 full_address = new_address_list[0].get('fullAddressRoad', '')
             else:
                 full_address = f"{poi.get('upperAddrName', '')} {poi.get('middleAddrName', '')} {poi.get('lowerAddrName', '')} {poi.get('firstNo', '')}-{poi.get('secondNo', '')}".strip()
             category = poi.get('lowerBizName', '')
+            
             if Place.objects.filter(address=full_address, category=category).exists():
                 errors.append({
                     "poi_name": poi.get('name'),
-                    "error_details": {"non_field_errors": [f"이미 해당 주소({full_address})에 동일한 카테고리({category})가 존재하여 저장을 생략합니다."]}
+                    "error_details": {"non_field_errors": ["이미 해당 주소와 동일한 카테고리가 존재합니다."]}
                 })
-                continue  # 조건에 걸리면 중복으로 판단하고 다음 데이터로 패스
-            # 모델 구조에 맞게 데이터 가공
-            place_data = {
+                continue
+                
+            place_dict = {
                 "name": poi.get('name'),
                 "category": category,
                 "address": full_address,
                 "lattitude": poi.get('noorLat'),
                 "longtitude": poi.get('noorLon'),
-                "t_place_url": "", 
-                "rating_avg": 0.0,
+                "rating_avg": search_rating(poi.get('name')),
             }
 
-            # 시리얼라이저 인스턴스 생성 및 검증
-            serializer = PlaceSerializer(data=place_data)
+            serializer = PlaceSerializer(data=place_dict)
             if serializer.is_valid():
                 serializer.save()
-                saved_places.append(serializer.data)  # 성공 데이터 적재
+                saved_places.append(serializer.data)
             else:
-                # 에러가 난 데이터가 있더라도 중단되지 않고 기록하도록 처리
                 errors.append({"poi_name": poi.get('name'), "error_details": serializer.errors})
 
-        # 4. 최종 결과 반환
         return Response({
             "message": f"총 {len(saved_places)}개의 장소가 성공적으로 저장되었습니다.",
             "saved_count": len(saved_places),
@@ -95,8 +130,85 @@ def createPlace(request):
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+
 @api_view(['GET'])
 def getPlaces(request):
     places = Place.objects.all()
     serializer = PlaceSerializer(places, many=True)
+    return Response(serializer.data)
+
+
+# 3. Heart favorites API
+@api_view(['POST'])
+def toggle_heart(request):
+    user = get_current_user(request)
+    place_id = request.data.get('place_id')
+    place_data = request.data.get('place_data')
+    active_group_id = request.session.get('active_group_id')
+    
+    active_group = None
+    if active_group_id:
+        try:
+            active_group = Group.objects.get(id=active_group_id)
+        except Group.DoesNotExist:
+            pass
+            
+    place = None
+    if place_id:
+        try:
+            place = Place.objects.get(id=place_id)
+        except Place.DoesNotExist:
+            pass
+            
+    if not place and place_data:
+        name = place_data.get('name')
+        address = place_data.get('address')
+        place = Place.objects.filter(name=name, address=address).first()
+        if not place:
+            place = Place.objects.create(
+                name=name,
+                category=place_data.get('category', ''),
+                address=address,
+                lattitude=place_data.get('lattitude'),
+                longtitude=place_data.get('longtitude'),
+                naver_place_url=place_data.get('naver_place_url', ''),
+                rating_avg=search_rating(place_data.get('name'))
+            )
+            
+    if not place:
+        return Response({"error": "장소 정보가 없습니다."}, status=status.HTTP_400_BAD_REQUEST)
+        
+    heart = Heart.objects.filter(user=user, place=place, active_group=active_group).first()
+    if heart:
+        heart.delete()
+        hearted = False
+        message = "좋아요(Heart) 취소되었습니다."
+    else:
+        Heart.objects.create(user=user, place=place, active_group=active_group)
+        hearted = True
+        message = "좋아요(Heart) 등록되었습니다."
+        
+    return Response({
+        "message": message,
+        "hearted": hearted,
+        "place": PlaceSerializer(place).data
+    })
+
+
+@api_view(['GET'])
+def get_user_hearts(request):
+    user = get_current_user(request)
+    active_group_id = request.session.get('active_group_id')
+    active_group = None
+    if active_group_id:
+        try:
+            active_group = Group.objects.get(id=active_group_id)
+        except Group.DoesNotExist:
+            pass
+            
+    hearts = Heart.objects.filter(user=user)
+    if active_group:
+        hearts = hearts.filter(active_group=active_group)
+        
+    serializer = HeartSerializer(hearts, many=True)
     return Response(serializer.data)

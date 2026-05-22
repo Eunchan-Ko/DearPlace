@@ -1,0 +1,167 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DearPlace - 코스 상세 및 동선 편집</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Global CSS -->
+    <link rel="stylesheet" href="{% static 'css/common.css' %}">
+    <!-- Page Specific CSS -->
+    <link rel="stylesheet" href="{% static 'places/css/course.css' %}">
+</head>
+<body>
+    <!-- Ambient Background Glows -->
+    <div class="bg-glow bg-glow-1"></div>
+    <div class="bg-glow bg-glow-2"></div>
+    <div class="bg-glow bg-glow-3"></div>
+
+    <!-- Main Container -->
+    <main class="app-container" id="app" v-cloak>
+        {% csrf_token %}
+        
+        <!-- Header -->
+        <header class="app-header">
+            <a href="/" class="logo">
+                <svg class="logo-icon animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/>
+                    <circle cx="12" cy="10" r="3"/>
+                </svg>
+                <span class="logo-text">DearPlace</span>
+            </a>
+            
+            <!-- User switcher -->
+            <div class="user-switch-bar">
+                <div class="user-badge-mini" v-if="user">
+                    <span>👤</span>
+                    <span>[[ user.username ]]</span>
+                    <span class="header-tag" style="padding: 0.15rem 0.5rem; font-size: 0.7rem; margin-left: 0.25rem;">[[ user.total_points ]]p</span>
+                </div>
+                <select class="user-select-dropdown" v-model="selectedUser" @change="switchUser">
+                    <option v-for="u in usersList" :value="u.username">[[ u.username === 'cheolsu' ? '👦 철수' : '👧 민지' ]]</option>
+                </select>
+            </div>
+        </header>
+
+        <!-- Course main split layout -->
+        <div class="course-layout" v-if="course">
+            
+            <!-- Left sidebar -->
+            <div class="course-sidebar">
+                
+                <!-- Course summary header -->
+                <div class="summary-header-card">
+                    <div style="margin-bottom: 0.5rem;">
+                        <span class="header-tag" style="font-size: 0.7rem; padding: 0.25rem 0.6rem;">AI 추천 데이트 코스</span>
+                    </div>
+                    <h2 class="course-title-text">[[ course.llm_title ]]</h2>
+                    <p class="course-desc-text">[[ course.llm_description ]]</p>
+                </div>
+
+                <!-- Timeline of stages -->
+                <div class="course-timeline">
+                    <div class="timeline-step-wrapper" v-for="(detail, idx) in sortedDetails" :key="detail.id">
+                        
+                        <!-- Travel time indicator between stages -->
+                        <div class="travel-indicator-row" v-if="idx > 0">
+                            <div class="travel-info-pill">
+                                <span>🚶 도보 약 [[ detail.travel_time_from_prev ]]분</span>
+                            </div>
+                        </div>
+
+                        <!-- Stage timeline card -->
+                        <div class="timeline-item-row">
+                            <div class="step-indicator-bubble">
+                                <span>[[ idx + 1 ]]</span>
+                            </div>
+                            <div class="timeline-stage-card" :class="{ focused: focusedIndex === idx }" @click="focusStage(idx, detail.place)">
+                                <span class="stage-category">[[ detail.place.category ]]</span>
+                                <h4 class="stage-title">[[ detail.place.name ]]</h4>
+                                <p class="stage-address">[[ detail.place.address ]]</p>
+                                
+                                <!-- Edit Actions overlay -->
+                                <div class="stage-edit-actions">
+                                    <button class="btn-stage-action" title="위로" v-if="idx > 0" @click.stop="moveUp(idx)">▲</button>
+                                    <button class="btn-stage-action" title="아래로" v-if="idx < sortedDetails.length - 1" @click.stop="moveDown(idx)">▼</button>
+                                    <button class="btn-stage-action delete" title="삭제" v-if="sortedDetails.length > 2" @click.stop="deleteStage(idx)">❌</button>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Bottom editor button bar -->
+                <div class="editor-buttons-row">
+                    <button class="btn btn-secondary" @click="goBack">◀ 돌아가기</button>
+                    <button class="btn btn-primary" :disabled="!isModified || saving" @click="saveCourseEdits">
+                        <span v-if="!saving">💾 동선 저장</span>
+                        <span v-else class="spinner" style="width: 1rem; height: 1rem; border-width: 2px;"></span>
+                    </button>
+                </div>
+
+                <!-- Ratings and Reviews section -->
+                <div class="review-section-card">
+                    <h3 class="review-section-title">✍️ 데이트 코스 평가 및 후기</h3>
+                    
+                    <!-- Rating selection -->
+                    <div class="stars-selection-row">
+                        <button class="star-input-btn" v-for="star in 5" :key="star" :class="{ active: star <= reviewRating }" @click="reviewRating = star">★</button>
+                        <span style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); margin-left: 0.5rem;">[[ reviewRating ]]점</span>
+                    </div>
+
+                    <!-- Input comments -->
+                    <textarea class="review-textarea" v-model="reviewContent" placeholder="이 코스의 분위기나 동선에 대한 피드백을 자유롭게 남겨주세요. 후기 작성 시 +1p 적립!"></textarea>
+                    
+                    <label class="anonymous-checkbox-row">
+                        <input type="checkbox" v-model="reviewAnonymous">
+                        <span>익명으로 후기 등록</span>
+                    </label>
+
+                    <button class="btn btn-primary btn-block" @click="submitReview" :disabled="submittingReview || !reviewContent">
+                        <span v-if="!submittingReview">후기 작성 완료 (+1p)</span>
+                        <span v-else class="spinner" style="width: 1.25rem; height: 1.25rem; border-width: 2px;"></span>
+                    </button>
+
+                    <!-- Reviews List Feed -->
+                    <div class="existing-reviews-list" v-if="reviews.length > 0">
+                        <div class="review-card fade-in" v-for="rev in reviews" :key="rev.id">
+                            <div class="review-header-line">
+                                <span class="reviewer-name">[[ rev.is_anonymous ? '익명회원' : rev.username ]]</span>
+                                <span class="reviewer-stars">[[ '★'.repeat(rev.rating) ]][[ '☆'.repeat(5 - rev.rating) ]]</span>
+                            </div>
+                            <p class="review-body-text">[[ rev.content ]]</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Right map view panel -->
+            <div class="course-map-panel">
+                <div id="map" class="map-canvas"></div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer-text">
+        <p>© 2026 DearPlace. All rights reserved.</p>
+    </footer>
+
+    <!-- Vue 3 Global Build CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Kakao Map SDK -->
+    <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey={{ KAKAO_MAP_JS_KEY }}&autoload=false"></script>
+    <!-- Page Specific Script -->
+    <script src="{% static 'courses/js/course.js' %}"></script>
+</body>
+</html>
