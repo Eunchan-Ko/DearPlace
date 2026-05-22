@@ -1,10 +1,16 @@
 import os
 import random
+import json          # JSON 직렬화/역직렬화를 위해 필요
+import requests      # 외부 API(Google Maps 등) 호출을 위해 필요
 from django.shortcuts import render
 from django.conf import settings
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
+from dotenv import load_dotenv
+
+# OpenAI 라이브러리 추가
+from openai import OpenAI 
 
 from .models import Course, CourseDetail, Review
 from .serializers import CourseSerializer, ReviewSerializer
@@ -21,6 +27,23 @@ from places.utils import (
     search_tmap_keyword,
     get_or_create_place_obj_from_poi
 )
+
+load_dotenv()
+
+GMS_KEY = os.getenv("GMS_API_KEY")
+GMS_URL = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
+MODE = os.getenv("MODE", "GMS")
+
+headers = {
+    "Authorization": f"Bearer {GMS_KEY}",
+    "Accept": "application/json",
+}
+
+gms_headers = {
+    "Authorization": f"Bearer {GMS_KEY}",
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+}
 
 # 1. HTML Page Renderer
 def course_detail_page(request, course_id):
@@ -94,159 +117,128 @@ def update_course(request, course_id):
     }, status=status.HTTP_200_OK)
 
 
-# 4. Personalized course generation API
+# 1. 이동 시간 확인 함수 (Google Distance Matrix API)
+def get_travel_time_seconds(origin, destination):
+    api_key = settings.GOOGLE_MAPS_API_KEY
+    url = "https://maps.googleapis.com/maps/api/distancematrix/json"
+    params = {
+        'origins': f"{origin.latitude},{origin.longitude}",
+        'destinations': f"{destination.latitude},{destination.longitude}",
+        'mode': 'walking',
+        'key': api_key
+    }
+    try:
+        response = requests.get(url, params=params).json()
+        return response['rows'][0]['elements'][0]['duration']['value'] # 초 단위
+    except:
+        return 99999 # 에러 시 큰 값 반환
+
+# 2. AI 호출 함수 (GPT-4o-mini)
+def call_ai_for_course(region, categories, places_data):
+    
+    gms_key = getattr(settings, 'GMS_API_KEY', '')
+    gms_url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
+
+    headers = {
+        "Authorization": f"Bearer {gms_key}",
+        "Accept": "application/json",
+    }
+    # client = OpenAI(api_key=settings.GMS_API_KEY)
+    print(GMS_KEY)
+    prompt = f"""
+    당신은 전문 데이트 코스 플래너입니다.
+    지역: {region}
+    카테고리 구성: {', '.join(categories)}
+    
+    [가용 장소 리스트]
+    {json.dumps(places_data, ensure_ascii=False)}
+    
+    위 장소들을 사용하여 {', '.join(categories)} 순서로 3단계 데이트 코스를 구성하세요.
+    - 각 장소 간 도보 이동 시간은 30분(1800초) 이내여야 합니다.
+    - 가장 효율적인 동선을 짜주세요.
+    
+    응답은 아래 JSON 형식으로만 반환하세요:
+    {{
+        "course_title": "코스 이름",
+        "course_description": "코스 설명",
+        "steps": [
+            {{"place_id": 1, "reason": "추천 이유"}},
+            {{"place_id": 2, "reason": "추천 이유"}},
+            {{"place_id": 3, "reason": "추천 이유"}}
+        ]
+    }}
+    """
+    params = {
+        "model":"gpt-4o-mini",
+        "messages":[{"role": "system", "content": "너는 장소 추천 전문가야."},
+                  {"role": "user", "content": prompt}],
+        "response_format": {"type": "json_object"}
+    }
+
+    
+    try:    
+        response = requests.post(f"{gms_url}/chat/completions", headers=headers, json=params)
+        response.raise_for_status() # 에러 발생 시 예외 처리
+        print(response)
+        # 2. 결과에서 content만 추출하여 JSON으로 변환
+        result_text = response.json()['choices'][0]['message']['content']
+        return json.loads(result_text)
+    except Exception as e:
+        print(f"AI 호출 에러: {e}")
+        return None # 에러 시 None 반환
+
+# 3. 메인 API 함수
 @api_view(['POST'])
 def generate_course_personalized(request):
     user = get_current_user(request)
     region = request.data.get('region')
-    theme = request.data.get('theme', 'default')
+    categories = request.data.get('categories', ['명소', '카페', '맛집'])
     group_id = request.data.get('group_id')
-    
-    if not region:
-        return Response({"error": "지역(region) 입력은 필수입니다."}, status=status.HTTP_400_BAD_REQUEST)
-        
-    if group_id:
-        request.session['active_group_id'] = group_id
-    active_group_id = request.session.get('active_group_id')
-    active_group = None
-    if active_group_id:
-        try:
-            active_group = Group.objects.get(id=active_group_id)
-        except Group.DoesNotExist:
-            pass
 
-    # 1. Fetch user's hearted places in this region
-    user_hearts = Heart.objects.filter(user=user)
-    if active_group:
-        user_hearts = user_hearts.filter(active_group=active_group)
-        
-    matching_hearts = []
-    for heart in user_hearts:
-        p = heart.place
-        if region.lower() in p.address.lower() or region.lower() in p.name.lower():
-            matching_hearts.append(p)
-            
-    # Categorize hearts
-    hearted_attractions = []
-    hearted_cafes = []
-    hearted_restaurants = []
-    
-    for place in matching_hearts:
-        cat = place.category.lower() if place.category else ""
-        if "카페" in cat or "커피" in cat or "디저트" in cat or "빵" in cat:
-            hearted_cafes.append(place)
-        elif "식당" in cat or "음식점" in cat or "한식" in cat or "일식" in cat or "중식" in cat or "양식" in cat or "푸드" in cat:
-            hearted_restaurants.append(place)
-        else:
-            hearted_attractions.append(place)
-            
-    sk_key = getattr(settings, 'SK_OPENAPI_KEY', '')
-    
-    # 2. Build 3-step course with personalized heart anchors and fallback to Tmap
-    selected_attraction = None
-    attraction_source = "Heart"
-    if hearted_attractions:
-        selected_attraction = random.choice(hearted_attractions)
-    else:
-        attraction_source = "AI 추천"
-        keyword = f"{region} 가볼만한곳"
-        if theme == 'healing':
-            keyword = f"{region} 공원"
-        elif theme == 'activity':
-            keyword = f"{region} 놀거리"
-        elif theme == 'culture':
-            keyword = f"{region} 미술관"
-        pois = search_tmap_keyword(keyword, sk_key)
-        if not pois:
-            pois = search_tmap_keyword(f"{region} 명소", sk_key)
-        if pois:
-            selected_attraction = get_or_create_place_obj_from_poi(random.choice(pois[:5]))
-            
-    selected_cafe = None
-    cafe_source = "Heart"
-    if hearted_cafes:
-        selected_cafe = random.choice(hearted_cafes)
-    else:
-        cafe_source = "AI 추천"
-        pois = search_tmap_keyword(f"{region} 카페", sk_key)
-        if pois:
-            selected_cafe = get_or_create_place_obj_from_poi(random.choice(pois[:5]))
-            
-    selected_restaurant = None
-    restaurant_source = "Heart"
-    if hearted_restaurants:
-        selected_restaurant = random.choice(hearted_restaurants)
-    else:
-        restaurant_source = "AI 추천"
-        pois = search_tmap_keyword(f"{region} 맛집", sk_key)
-        if pois:
-            selected_restaurant = get_or_create_place_obj_from_poi(random.choice(pois[:5]))
-            
-    places_in_order = []
-    if selected_attraction:
-        places_in_order.append((selected_attraction, "명소", attraction_source, "14:00"))
-    if selected_cafe:
-        places_in_order.append((selected_cafe, "카페", cafe_source, "16:30"))
-    if selected_restaurant:
-        places_in_order.append((selected_restaurant, "맛집", restaurant_source, "19:00"))
-        
-    if not places_in_order:
-        return Response({"error": "코스를 구성할 장소를 찾지 못했습니다."}, status=status.HTTP_404_NOT_FOUND)
-        
-    # Calculate route cache and format course list response
-    course_list = []
-    for idx, (place, type_name, source, time_val) in enumerate(places_in_order):
-        step_num = idx + 1
-        travel_time = 0
-        distance_val = 0
-        
-        if idx > 0:
-            prev_place = places_in_order[idx - 1][0]
-            travel_time, distance_val = get_route_distance_duration(prev_place, place)
-            
-        course_list.append({
-            "step": step_num,
-            "type": type_name,
-            "time": time_val,
-            "source": source,
-            "place": PlaceSerializer(place).data,
-            "travel_time_from_prev": travel_time,
-            "distance_from_prev": int(distance_val),
-            "description": get_custom_step_description(type_name, place.name, source)
-        })
-        
-    # 3. Create and Save Course
-    theme_obj = Theme.objects.filter(name__icontains=theme).first()
-    if not theme_obj:
-        theme_obj = Theme.objects.first()
-        
-    heart_count = sum(1 for p in places_in_order if p[2] == "Heart")
-    title = get_personalized_title(region, theme, heart_count)
-    desc = get_personalized_description(region, theme, places_in_order)
-    
-    course_instance = Course.objects.create(
-        group=active_group,
-        theme=theme_obj,
-        llm_title=title,
-        llm_description=desc
+    if not region:
+        return Response({"error": "지역 정보가 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
+
+    # 그룹 멤버들의 좋아요 수집
+    group = Group.objects.get(id=group_id)
+    member_user_ids = group.members.values_list('user_id', flat=True)
+    candidate_places = Place.objects.filter(
+        hearts__user_id__in=member_user_ids,
+        address__icontains=region
+    ).distinct()
+
+    # if not candidate_places.exists():
+    #     return Response({"error": "현재 지역/카테고리에 맞는 찜한 장소가 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+    # AI 전달용 데이터 직렬화
+    places_data = [
+        {"id": p.id, "name": p.name, "category": p.category, "address": p.address}
+        for p in candidate_places
+    ]
+    print(places_data)
+
+    # AI를 통해 코스 생성
+    try:
+        ai_result = call_ai_for_course(region, categories, places_data)
+    except Exception as e:
+        return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    # DB 저장 로직
+    course = Course.objects.create(
+        group=group,
+        llm_title=ai_result['course_title'],
+        llm_description=ai_result['course_description']
     )
     
-    for idx, (place, _, _, _) in enumerate(places_in_order):
-        travel_time = course_list[idx]["travel_time_from_prev"]
+    for i, step in enumerate(ai_result['steps']):
+        place = Place.objects.get(id=step['place_id'])
         CourseDetail.objects.create(
-            course=course_instance,
+            course=course,
             place=place,
-            visit_order=idx + 1,
-            travel_time_from_prev=travel_time
+            visit_order=i + 1
         )
-        
+
     return Response({
-        "course_id": course_instance.id,
-        "llm_title": course_instance.llm_title,
-        "llm_description": course_instance.llm_description,
-        "region": region,
-        "theme": theme,
-        "course": course_list
+        "course_id": course.id,
+        "result": ai_result
     }, status=status.HTTP_200_OK)
 
 

@@ -112,34 +112,37 @@
         <div class="modal-overlay" v-if="showAiModal" @click.self="showAiModal = false">
             <div class="modal-content fade-in">
                 <h3 class="modal-title">✨ AI 맞춤 데이트 코스 생성</h3>
-                <p class="modal-desc">원하는 지역과 분위기를 선택해 주시면 AI 조립을 시작합니다.</p>
+                <p class="modal-desc">원하는 지역과 카테고리를 선택해 주시면 AI가 코스를 조립합니다.</p>
                 
                 <div class="input-group">
                     <label>기준 지역명 입력</label>
                     <input type="text" v-model="region" placeholder="예: 성수동, 홍대, 서면 등" @keyup.enter="generatePersonalizedCourse">
                 </div>
 
+                <!-- 카테고리 선택 UI 추가 -->
                 <div class="theme-group" style="margin-top: 1rem;">
-                    <span class="group-label">원하는 데이트 테마</span>
+                    <span class="group-label">포함할 카테고리</span>
+                    <div class="theme-options" style="flex-wrap: wrap; gap: 0.5rem;">
+                        <label v-for="cat in ['명소', '카페', '맛집']" :key="cat" class="theme-option" :class="{ active: selectedCategories.includes(cat) }">
+                            <input type="checkbox" :value="cat" v-model="selectedCategories" style="display:none;">
+                            <span>[[ cat ]]</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="theme-group" style="margin-top: 1rem;">
+                    <span class="group-label">데이트 테마</span>
                     <div class="theme-options">
-                        <div class="theme-option" :class="{ active: selectedTheme === 'default' }" @click="selectedTheme = 'default'">
-                            <span>💖 설렘가득</span>
-                        </div>
-                        <div class="theme-option" :class="{ active: selectedTheme === 'healing' }" @click="selectedTheme = 'healing'">
-                            <span>🌿 여유힐링</span>
-                        </div>
-                        <div class="theme-option" :class="{ active: selectedTheme === 'activity' }" @click="selectedTheme = 'activity'">
-                            <span>🏃 액티비티</span>
-                        </div>
-                        <div class="theme-option" :class="{ active: selectedTheme === 'culture' }" @click="selectedTheme = 'culture'">
-                            <span>🎨 예술문화</span>
-                        </div>
+                        <div class="theme-option" :class="{ active: selectedTheme === 'default' }" @click="selectedTheme = 'default'"><span>💖 설렘</span></div>
+                        <div class="theme-option" :class="{ active: selectedTheme === 'healing' }" @click="selectedTheme = 'healing'"><span>🌿 힐링</span></div>
+                        <div class="theme-option" :class="{ active: selectedTheme === 'activity' }" @click="selectedTheme = 'activity'"><span>🏃 활동</span></div>
+                        <div class="theme-option" :class="{ active: selectedTheme === 'culture' }" @click="selectedTheme = 'culture'"><span>🎨 예술</span></div>
                     </div>
                 </div>
 
                 <div class="modal-actions" style="margin-top: 1.5rem;">
                     <button class="btn btn-secondary" @click="showAiModal = false" :disabled="generatingCourse">닫기</button>
-                    <button class="btn btn-primary" @click="generatePersonalizedCourse" :disabled="!region || generatingCourse">
+                    <button class="btn btn-primary" @click="generatePersonalizedCourse" :disabled="!region || selectedCategories.length === 0 || generatingCourse">
                         <span v-if="!generatingCourse">코스 만들기</span>
                         <span v-else class="spinner" style="width: 1.25rem; height: 1.25rem; border-width: 2px;"></span>
                     </button>

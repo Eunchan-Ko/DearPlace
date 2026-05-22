@@ -15,6 +15,7 @@ createApp({
             groupsList: [],
             
             region: '',
+            selectedCategories: ['명소', '카페', '맛집'],
             selectedTheme: 'default',
             generatingCourse: false,
             popularCourses: [],
@@ -127,7 +128,10 @@ createApp({
             .catch(err => console.error("Error creating group:", err));
         },
         generatePersonalizedCourse() {
-            if (!this.region) return;
+            if (!this.region || this.selectedCategories.length === 0){
+                alert("지역과 최소 하나 이상의 카테고리를 선택해주세요.");
+                return;
+            } 
             this.generatingCourse = true;
             
             fetch('/api/generate-course-personalized/', {
@@ -138,6 +142,7 @@ createApp({
                 },
                 body: JSON.stringify({
                     region: this.region,
+                    categories: this.selectedCategories,
                     theme: this.selectedTheme,
                     group_id: this.activeGroupId
                 })

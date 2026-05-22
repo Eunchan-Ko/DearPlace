@@ -21,8 +21,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
 KAKAO_JS_KEY = os.getenv('KAKAO-js-key')
+KAKAO_REST_API_KEY = os.getenv('KAKAO-restAPI-key')
 SK_OPENAPI_KEY = os.getenv('SK-openAPI-key')
-
+GMS_API_KEY = os.getenv('gms-api-key')
 
 
 # Quick-start development settings - unsuitable for production
@@ -44,6 +45,7 @@ INSTALLED_APPS = [
     'places',
     'groups',
     'courses',
+    'rest_framework',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
