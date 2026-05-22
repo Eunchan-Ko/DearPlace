@@ -1,17 +1,71 @@
 from django.db import models
 from django.conf import settings
-# Create your models here.
+
 class Place(models.Model):
-    
     name = models.CharField(max_length=100)
     category = models.CharField(max_length=50, blank=True)
     address = models.CharField(max_length=255)
 
+    # We keep lattitude/longtitude for frontend backward compatibility
     lattitude = models.DecimalField(max_digits=12, decimal_places=8, null=True)
     longtitude = models.DecimalField(max_digits=12, decimal_places=8, null=True)
 
     t_place_url = models.URLField(blank=True)
+    naver_place_url = models.URLField(blank=True) # Added for ERD compatibility
     rating_avg = models.FloatField(default=0.0)
+
+    # Property mappings for latitude/longitude
+    @property
+    def latitude(self):
+        return self.lattitude
+
+    @latitude.setter
+    def latitude(self, value):
+        self.lattitude = value
+
+    @property
+    def longitude(self):
+        return self.longtitude
+
+    @longitude.setter
+    def longitude(self, value):
+        self.longtitude = value
 
     def __str__(self):
         return self.name
+
+
+class Theme(models.Model):
+    name = models.CharField(max_length=100)
+    icon_url = models.CharField(max_length=255, blank=True)
+    ai_prompt_weight = models.FloatField(default=1.0)
+
+    def __str__(self):
+        return self.name
+
+
+class Heart(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='hearts')
+    place = models.ForeignKey(Place, on_delete=models.CASCADE, related_name='hearts')
+    active_group = models.ForeignKey('groups.Group', on_delete=models.SET_NULL, null=True, blank=True, related_name='hearts')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'place', 'active_group')
+
+    def __str__(self):
+        return f"{self.user.username} liked {self.place.name}"
+
+
+class RouteCache(models.Model):
+    start_place = models.ForeignKey(Place, on_delete=models.CASCADE, related_name='route_starts')
+    end_place = models.ForeignKey(Place, on_delete=models.CASCADE, related_name='route_ends')
+    duration = models.IntegerField() # duration in seconds/minutes (we will use minutes)
+    distance = models.FloatField() # distance in meters
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('start_place', 'end_place')
+
+    def __str__(self):
+        return f"Route from {self.start_place.name} to {self.end_place.name}"

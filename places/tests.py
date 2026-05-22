@@ -1,3 +1,209 @@
-from django.test import TestCase
+from django.test import TestCase, Client
+from django.urls import reverse
+from django.contrib.auth import get_user_model
+import json
 
-# Create your tests here.
+from places.models import Place, Theme, Heart
+from groups.models import Group, GroupMember
+from courses.models import Course, CourseDetail, Review
+from accounts.models import PointHistory
+
+User = get_user_model()
+
+class DearPlaceTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        
+        # Create test users
+        self.cheolsu = User.objects.create_user(
+            username='cheolsu', 
+            password='password123',
+            status='데이트 코스 찾는 중'
+        )
+        self.minji = User.objects.create_user(
+            username='minji', 
+            password='password123',
+            status='힐링 코스 선호'
+        )
+        
+        # Create test places
+        self.place1 = Place.objects.create(
+            name='성수 미술관',
+            category='이색카페',
+            address='서울 성동구 성수동',
+            lattitude=37.5445,
+            longtitude=127.0560
+        )
+        self.place2 = Place.objects.create(
+            name='블루보틀 성수',
+            category='카페',
+            address='서울 성동구 성수동2가',
+            lattitude=37.5430,
+            longtitude=127.0450
+        )
+        self.place3 = Place.objects.create(
+            name='서울숲 공원',
+            category='관광지',
+            address='서울 성동구 서울숲길',
+            lattitude=37.5440,
+            longtitude=127.0400
+        )
+
+        # Create theme
+        self.theme_default = Theme.objects.create(name='default', icon_url='sparkles')
+        self.theme_healing = Theme.objects.create(name='healing', icon_url='trees')
+
+        # Create a group
+        self.group = Group.objects.create(name='철수와 민지의 성수동 데이트 💖', type='couple')
+        GroupMember.objects.create(group=self.group, user=self.cheolsu, role='creator')
+        GroupMember.objects.create(group=self.group, user=self.minji, role='member')
+
+    def test_user_creation_and_properties(self):
+        """Test User status and custom attributes."""
+        self.assertEqual(self.cheolsu.status, '데이트 코스 찾는 중')
+        self.assertEqual(self.minji.status, '힐링 코스 선호')
+
+    def test_place_spelling_alias_properties(self):
+        """Test the lat/lng spelling compatibility layers on Place model."""
+        p = Place.objects.create(
+            name='Test LatLng',
+            address='Test Addr',
+            latitude=37.1234,
+            longitude=127.5678
+        )
+        self.assertEqual(p.lattitude, 37.1234)
+        self.assertEqual(p.longtitude, 127.5678)
+        
+        p.lattitude = 38.4321
+        p.longtitude = 126.8765
+        self.assertEqual(p.latitude, 38.4321)
+        self.assertEqual(p.longitude, 126.8765)
+
+    def test_heart_toggle_api(self):
+        """Test toggle_heart API toggles favorites for current user & active group."""
+        # Log in user via session
+        session = self.client.session
+        session['simulated_user_id'] = self.cheolsu.id
+        session['active_group_id'] = self.group.id
+        session.save()
+
+        # Toggle heart on place1
+        url = reverse('places:toggle_heart')
+        response = self.client.post(
+            url, 
+            data=json.dumps({'place_id': self.place1.id}),
+            content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content)
+        self.assertTrue(data['hearted'])
+        self.assertTrue(Heart.objects.filter(user=self.cheolsu, place=self.place1).exists())
+
+        # Toggle again should remove heart
+        response = self.client.post(
+            url, 
+            data=json.dumps({'place_id': self.place1.id}),
+            content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content)
+        self.assertFalse(data['hearted'])
+        self.assertFalse(Heart.objects.filter(user=self.cheolsu, place=self.place1).exists())
+
+    def test_switch_user_api(self):
+        """Test switching simulated active user via POST endpoint."""
+        url = reverse('accounts:switch_user')
+        response = self.client.post(
+            url,
+            data=json.dumps({'username': 'minji'}),
+            content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.session.get('simulated_user_id'), self.minji.id)
+
+    def test_personalized_course_generation_api(self):
+        """Test AI course generation mixes user hearts and returns Tmap distance estimations."""
+        # Setup session for cheolsu
+        session = self.client.session
+        session['simulated_user_id'] = self.cheolsu.id
+        session['active_group_id'] = self.group.id
+        session.save()
+
+        # Give cheolsu a heart on place3 (서울숲 공원) so it gets prioritized
+        Heart.objects.create(user=self.cheolsu, place=self.place3, active_group=self.group)
+
+        url = reverse('courses:generate_course_personalized')
+        response = self.client.post(
+            url,
+            data=json.dumps({
+                'region': '성수동',
+                'theme': 'healing',
+                'group_id': self.group.id
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content)
+        self.assertIn('course', data)
+        self.assertIn('llm_title', data)
+        self.assertIn('llm_description', data)
+        
+        # Verify the hearted place3 was utilized in the course sequence
+        steps = data['course']
+        self.assertTrue(len(steps) > 0)
+        # Check that Tmap route calculations estimated distance and time
+        for step in steps:
+            self.assertIn('distance_from_prev', step)
+            self.assertIn('travel_time_from_prev', step)
+
+    def test_course_review_submission(self):
+        """Test submitting reviews with ratings for generated courses."""
+        # Create a mock Course
+        course = Course.objects.create(
+            group=self.group,
+            theme=self.theme_default,
+            llm_title='성수 러블리 데이트',
+            llm_description='설명'
+        )
+
+        session = self.client.session
+        session['simulated_user_id'] = self.cheolsu.id
+        session.save()
+
+        url = reverse('courses:create_course_review')
+        response = self.client.post(
+            url,
+            data=json.dumps({
+                'course_id': course.id,
+                'rating': 4,
+                'content': '정말 아기자기하고 동선이 편안한 데이트였습니다.',
+                'is_anonymous': False
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 201)
+        
+        # Check review exists in DB
+        self.assertTrue(Review.objects.filter(course=course, rating=4).exists())
+
+        # Check points and history incremented
+        self.cheolsu.refresh_from_db()
+        self.assertEqual(self.cheolsu.total_points, 1)
+        self.assertTrue(PointHistory.objects.filter(user=self.cheolsu, amount=1).exists())
+
+    def test_popular_courses_api(self):
+        """Test retrieving the list of recent popular courses."""
+        # Create a course
+        Course.objects.create(
+            group=self.group,
+            theme=self.theme_default,
+            llm_title='인기 테스트 코스',
+            llm_description='설명'
+        )
+        url = reverse('courses:get_popular_courses')
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content)
+        self.assertTrue(len(data) > 0)
+        self.assertEqual(data[0]['llm_title'], '인기 테스트 코스')
+

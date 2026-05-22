@@ -1,0 +1,223 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DearPlace - 초개인화 AI 데이트 코스 플래너</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Global CSS -->
+    <link rel="stylesheet" href="{% static 'css/common.css' %}">
+    <!-- Page Specific CSS -->
+    <link rel="stylesheet" href="{% static 'places/css/landing.css' %}">
+</head>
+<body>
+    <!-- Ambient Background Glows -->
+    <div class="bg-glow bg-glow-1"></div>
+    <div class="bg-glow bg-glow-2"></div>
+    <div class="bg-glow bg-glow-3"></div>
+
+    <!-- Main Container -->
+    <main class="app-container" id="app" v-cloak>
+        {% csrf_token %}
+        
+        <!-- Header -->
+        <header class="app-header">
+            <a href="/" class="logo">
+                <svg class="logo-icon animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/>
+                    <circle cx="12" cy="10" r="3"/>
+                </svg>
+                <span class="logo-text">DearPlace</span>
+            </a>
+            
+            <!-- User switcher in header -->
+            <div class="user-switch-bar">
+                <div class="user-badge-mini" v-if="user">
+                    <span>👤</span>
+                    <span>[[ user.username ]]</span>
+                    <span class="header-tag" style="padding: 0.15rem 0.5rem; font-size: 0.7rem; margin-left: 0.25rem;">[[ user.total_points ]]p</span>
+                </div>
+                <select class="user-select-dropdown" v-model="selectedUser" @change="switchUser">
+                    <option v-for="u in usersList" :value="u.username">[[ u.username === 'cheolsu' ? '👦 철수' : '👧 민지' ]]</option>
+                </select>
+            </div>
+        </header>
+
+        <!-- Main Card containing Block Grid -->
+        <div class="card landing-card fade-in" style="max-width: 900px; padding: 2rem;">
+            <div class="text-center">
+                <span class="header-tag">AI 데이트 코스 메이커</span>
+                <h1 style="margin-top: 1rem;">소중한 날을 완성하는 단 하나의 코스</h1>
+                <p class="subtitle" style="margin-bottom: 1.5rem;">원하시는 방식을 선택하여 나만의 데이트를 손쉽게 계획해 보세요.</p>
+            </div>
+
+            <!-- Group Info Info bar -->
+            <div class="group-trigger-row" style="margin-bottom: 1.5rem;" v-if="activeGroup">
+                <span class="group-trigger-label">📋 플래닝 중인 그룹: <strong>[[ activeGroup.name ]]</strong></span>
+                <button class="btn-mini" @click="showGroupModal = true">그룹 변경/추가</button>
+            </div>
+            <div class="group-trigger-row" style="margin-bottom: 1.5rem;" v-else>
+                <span class="group-trigger-label">📋 아직 설정된 플래닝 그룹이 없습니다.</span>
+                <button class="btn-mini" @click="showGroupModal = true">그룹 만들기</button>
+            </div>
+
+            <!-- Dashboard Block Grid -->
+            <div class="dashboard-grid">
+                <!-- Block 1: AI Course Generation -->
+                <div class="dashboard-block-card" @click="openAiModal">
+                    <div class="block-icon-wrapper block-ai">
+                        <svg class="block-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                        </svg>
+                    </div>
+                    <h3 class="block-title">AI 맞춤 코스 생성</h3>
+                    <p class="block-desc">가고 싶은 지역과 데이트 테마를 알려주시면 AI가 최적의 방문 동선과 일정을 설계해 드립니다.</p>
+                    <span class="block-action-label">시작하기 &rarr;</span>
+                </div>
+
+                <!-- Block 2: Map Exploration -->
+                <div class="dashboard-block-card" @click="goToSearchWorkspace">
+                    <div class="block-icon-wrapper block-search">
+                        <svg class="block-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                            <circle cx="12" cy="10" r="3"/>
+                        </svg>
+                    </div>
+                    <h3 class="block-title">지도 장소 탐색 및 찜</h3>
+                    <p class="block-desc">전체 지도 위에서 맛집과 명소를 직접 찾아보고, 찜한 목록을 토대로 초개인화 서비스를 즐겨보세요.</p>
+                    <span class="block-action-label">탐색하기 &rarr;</span>
+                </div>
+
+                <!-- Block 3: Popular Courses -->
+                <div class="dashboard-block-card" @click="openPopularModal">
+                    <div class="block-icon-wrapper block-popular">
+                        <svg class="block-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 2c-4 4-6 8.5-6 11.5c0 3.6 2.4 6.5 6 6.5s6-2.9 6-6.5C18 10.5 16 6 12 2z"/>
+                        </svg>
+                    </div>
+                    <h3 class="block-title">인기 코스 탐색</h3>
+                    <p class="block-desc">다른 커플들의 평점과 후기가 남겨진 검증된 코스 목록을 둘러보고, 내 동선으로 즉시 적용해 보세요.</p>
+                    <span class="block-action-label">둘러보기 &rarr;</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal 1: AI Course Generation -->
+        <div class="modal-overlay" v-if="showAiModal" @click.self="showAiModal = false">
+            <div class="modal-content fade-in">
+                <h3 class="modal-title">✨ AI 맞춤 데이트 코스 생성</h3>
+                <p class="modal-desc">원하는 지역과 분위기를 선택해 주시면 AI 조립을 시작합니다.</p>
+                
+                <div class="input-group">
+                    <label>기준 지역명 입력</label>
+                    <input type="text" v-model="region" placeholder="예: 성수동, 홍대, 서면 등" @keyup.enter="generatePersonalizedCourse">
+                </div>
+
+                <div class="theme-group" style="margin-top: 1rem;">
+                    <span class="group-label">원하는 데이트 테마</span>
+                    <div class="theme-options">
+                        <div class="theme-option" :class="{ active: selectedTheme === 'default' }" @click="selectedTheme = 'default'">
+                            <span>💖 설렘가득</span>
+                        </div>
+                        <div class="theme-option" :class="{ active: selectedTheme === 'healing' }" @click="selectedTheme = 'healing'">
+                            <span>🌿 여유힐링</span>
+                        </div>
+                        <div class="theme-option" :class="{ active: selectedTheme === 'activity' }" @click="selectedTheme = 'activity'">
+                            <span>🏃 액티비티</span>
+                        </div>
+                        <div class="theme-option" :class="{ active: selectedTheme === 'culture' }" @click="selectedTheme = 'culture'">
+                            <span>🎨 예술문화</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-actions" style="margin-top: 1.5rem;">
+                    <button class="btn btn-secondary" @click="showAiModal = false" :disabled="generatingCourse">닫기</button>
+                    <button class="btn btn-primary" @click="generatePersonalizedCourse" :disabled="!region || generatingCourse">
+                        <span v-if="!generatingCourse">코스 만들기</span>
+                        <span v-else class="spinner" style="width: 1.25rem; height: 1.25rem; border-width: 2px;"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal 2: Popular Courses -->
+        <div class="modal-overlay" v-if="showPopularModal" @click.self="showPopularModal = false">
+            <div class="modal-content fade-in" style="max-width: 550px;">
+                <h3 class="modal-title">🔥 실시간 인기 데이트 코스</h3>
+                <p class="modal-desc">DearPlace 사용자들이 직접 평점과 후기를 남긴 추천 코스들입니다.</p>
+                
+                <div class="popular-courses-list" style="max-height: 400px; overflow-y: auto; padding-right: 0.25rem;">
+                    <div class="popular-course-card fade-in" v-for="c in popularCourses" :key="c.id" @click="viewCourse(c.id)">
+                        <div class="popular-title">[[ c.llm_title ]]</div>
+                        <p class="popular-desc">[[ c.llm_description ]]</p>
+                        <div class="popular-meta">
+                            <span>테마: [[ c.theme ? c.theme.name : '기본' ]]</span>
+                            <span>장소: [[ c.details ? c.details.length : 0 ]]곳</span>
+                            <span v-if="c.reviews && c.reviews.length > 0">후기: [[ c.reviews.length ]]개</span>
+                        </div>
+                    </div>
+                    
+                    <div class="list-placeholder" v-if="popularCourses.length === 0">
+                        <p>아직 생성된 코스가 없습니다.</p>
+                    </div>
+                </div>
+
+                <div class="modal-actions" style="margin-top: 1.5rem; display: flex; justify-content: flex-end;">
+                    <button class="btn btn-secondary" @click="showPopularModal = false" style="width: 100px;">닫기</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Inline Group Select Modal -->
+        <div class="modal-overlay" v-if="showGroupModal" @click.self="showGroupModal = false">
+            <div class="modal-content fade-in">
+                <h3 class="modal-title">플래닝 그룹 관리</h3>
+                <p class="modal-desc">함께 코스를 짤 상대와의 커플 공간을 지정하거나 새로 만듭니다.</p>
+                
+                <div class="input-group" style="margin-bottom: 1rem;">
+                    <label>기존 그룹 중 선택</label>
+                    <select class="user-select-dropdown" style="width: 100%; padding: 0.75rem;" v-model="activeGroupId" @change="switchGroup">
+                        <option v-for="g in groupsList" :value="g.id">[[ g.name ]]</option>
+                    </select>
+                </div>
+
+                <div style="border-top: 1px solid rgba(0,0,0,0.06); padding-top: 1rem;">
+                    <label style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 0.5rem;">새 그룹 만들기</label>
+                    <div class="input-group" style="margin-bottom: 0.75rem;">
+                        <input type="text" v-model="newGroupName" placeholder="예: 철수와 민지의 성수동 나들이">
+                    </div>
+                    <div class="input-group">
+                        <select class="user-select-dropdown" style="width: 100%; padding: 0.75rem;" v-model="newGroupType">
+                            <option value="couple">💑 연인 데이트</option>
+                            <option value="friends">🍻 친구들과 모임</option>
+                            <option value="family">👨‍👩‍👧‍👦 가족 나들이</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" @click="showGroupModal = false">닫기</button>
+                    <button class="btn btn-primary" @click="createGroup" :disabled="!newGroupName">생성 및 적용</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer-text">
+        <p>© 2026 DearPlace. All rights reserved.</p>
+    </footer>
+
+    <!-- Vue 3 Global Build CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Page Specific Script -->
+    <script src="{% static 'places/js/landing.js' %}"></script>
+</body>
+</html>
