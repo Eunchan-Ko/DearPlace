@@ -61,8 +61,14 @@
                 
                 <!-- Search bar control card -->
                 <div class="search-control-card">
-                    <div style="margin-bottom: 0.75rem;">
-                        <span class="header-tag" style="font-size: 0.7rem; padding: 0.25rem 0.6rem;">[[ region ]] [[ getThemeLabel() ]]</span>
+                    <div style="margin-bottom: 0.75rem; display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                        {% comment %} <span class="header-tag" style="font-size: 0.7rem; padding: 0.25rem 0.6rem; opacity: 0.8;">📍 [[ region ]] [[ getThemeLabel() ]]</span> {% endcomment %}
+                        <span class="header-tag" style="font-size: 0.7rem; padding: 0.25rem 0.6rem; cursor: pointer; transition: all 0.2s;" 
+                              v-for="cat in categories" :key="cat"
+                              :style="searchCategory === cat ? 'background: var(--primary-color); color: white; border-color: var(--primary-color);' : ''"
+                              @click="searchByCategory(cat)">
+                            [[ cat ]]
+                        </span>
                     </div>
                     <div class="search-input-wrapper">
                         <input type="text" v-model="searchQuery" placeholder="성수동 맛집, 서면 카페 등을 검색하세요..." @keyup.enter="searchPlaces">
@@ -192,8 +198,18 @@
             </div>
 
             <!-- Right map view panel -->
-            <div class="map-view-panel">
+            <div class="map-view-panel" style="position: relative;">
                 <div id="map" class="map-canvas"></div>
+                
+                <!-- 현 지도에서 재검색 버튼 -->
+                <div v-show="showReSearchBtn" style="position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 20;">
+                    <button class="btn" style="background: white; color: var(--primary-color); border: 1px solid var(--primary-color); border-radius: 20px; padding: 0.5rem 1rem; box-shadow: 0 2px 8px rgba(0,0,0,0.15); font-size: 0.9rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.4rem;" @click="searchInCurrentBounds">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.59-9.5l3.12 1.93"/>
+                        </svg>
+                        현 지도에서 검색
+                    </button>
+                </div>
             </div>
 
         </div>

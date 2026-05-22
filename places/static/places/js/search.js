@@ -31,6 +31,10 @@ createApp({
             focusedPlace: null,
             pinnedPlaces: [],
             
+            categories: ['음식점', '카페', '요리주점', '전시', '액티비티'],
+            searchCategory: '',
+            showReSearchBtn: false,
+            
             // Map related
             map: null,
             markers: [],
@@ -93,6 +97,17 @@ createApp({
             const startY = e.touches ? e.touches[0].clientY : e.clientY;
             const startHeight = this.bottomSheetHeight;
             
+            // Record the geographic coordinate of the current visible center
+            let activeLatLng = null;
+            if (this.map) {
+                const currentProj = this.map.getProjection();
+                if (currentProj) {
+                    const mapCenterPt = currentProj.pointFromCoords(this.map.getCenter());
+                    mapCenterPt.y -= Math.round(startHeight / 2);
+                    activeLatLng = currentProj.coordsFromPoint(mapCenterPt);
+                }
+            }
+            
             const onDrag = (moveEvent) => {
                 const currentY = moveEvent.touches ? moveEvent.touches[0].clientY : moveEvent.clientY;
                 const deltaY = startY - currentY;
@@ -102,8 +117,15 @@ createApp({
                 
                 this.bottomSheetHeight = newHeight;
                 
-                if (this.focusedPlace) {
-                    this.panToPlaceWithOffset(this.focusedPlace, true);
+                // Maintain the visible center
+                if (this.map && activeLatLng) {
+                    const proj = this.map.getProjection();
+                    if (proj) {
+                        const containerPoint = proj.pointFromCoords(activeLatLng);
+                        containerPoint.y += Math.round(this.bottomSheetHeight / 2);
+                        const offsetLatLng = proj.coordsFromPoint(containerPoint);
+                        this.map.setCenter(offsetLatLng);
+                    }
                 }
             };
             
@@ -112,10 +134,6 @@ createApp({
                 window.removeEventListener('mouseup', endDrag);
                 window.removeEventListener('touchmove', onDrag);
                 window.removeEventListener('touchend', endDrag);
-                
-                if (this.focusedPlace) {
-                    this.panToPlaceWithOffset(this.focusedPlace, false);
-                }
             };
             
             window.addEventListener('mousemove', onDrag);
@@ -167,7 +185,7 @@ createApp({
                 .then(res => res.json())
                 .then(data => {
                     this.heartedPlaces = data;
-                    this.updateMarkers();
+                    this.updateMarkers(true);
                 })
                 .catch(err => console.error("Error fetching hearts:", err));
         },
@@ -186,9 +204,50 @@ createApp({
             })
             .catch(err => console.error("Error switching user:", err));
         },
+        searchByCategory(cat) {
+            this.searchCategory = cat;
+            this.searchQuery = cat;
+            this.searchInCurrentBounds();
+        },
+        searchInCurrentBounds() {
+            if (!this.searchQuery.trim()) return;
+            this.searching = true;
+            this.showReSearchBtn = false;
+            
+            const ps = new kakao.maps.services.Places();
+            const bounds = this.map.getBounds();
+            
+            ps.keywordSearch(this.searchQuery, (data, status, pagination) => {
+                this.searching = false;
+                if (status === kakao.maps.services.Status.OK) {
+                    this.searchResults = data.map(item => ({
+                        id: 'kakao_' + item.id,
+                        name: item.place_name,
+                        address: item.road_address_name || item.address_name,
+                        phone: item.phone,
+                        category: item.category_name,
+                        lattitude: item.y,
+                        longtitude: item.x,
+                        url: item.place_url
+                    }));
+                    this.activeTab = 'results';
+                    this.updateMarkers(true);
+                } else if (status === kakao.maps.services.Status.ZERO_RESULT) {
+                    alert('현 지도 영역 내에 검색 결과가 없습니다.');
+                    this.searchResults = [];
+                    this.updateMarkers(true);
+                } else if (status === kakao.maps.services.Status.ERROR) {
+                    alert('검색 중 오류가 발생했습니다.');
+                }
+            }, {
+                bounds: bounds,
+                useMapBounds: true
+            });
+        },
         searchPlaces() {
             if (!this.searchQuery.trim()) return;
             this.searching = true;
+            this.showReSearchBtn = false;
             
             const ps = new kakao.maps.services.Places();
             
@@ -269,7 +328,7 @@ createApp({
             } else {
                 this.pinnedPlaces.push(place);
             }
-            this.updateMarkers();
+            this.updateMarkers(true);
         },
         isPinned(place) {
             return this.pinnedPlaces.some(p => {
@@ -303,6 +362,13 @@ createApp({
             };
             this.map = new kakao.maps.Map(container, options);
             
+            kakao.maps.event.addListener(this.map, 'dragend', () => {
+                if (this.searchQuery) this.showReSearchBtn = true;
+            });
+            kakao.maps.event.addListener(this.map, 'zoom_changed', () => {
+                if (this.searchQuery) this.showReSearchBtn = true;
+            });
+
             // Perform initial search with region keyword to show maps right away
             if (this.searchQuery) {
                 this.searchPlaces();
@@ -348,7 +414,7 @@ createApp({
                 }, 10);
             });
         },
-        updateMarkers() {
+        updateMarkers(preserveBounds = false) {
             if (!this.map) return;
             
             // Clear previous markers & overlays
@@ -497,7 +563,7 @@ createApp({
             });
 
             // Re-adjust bounds
-            if (hasPoints && this.searchResults.length > 0) {
+            if (!preserveBounds && hasPoints && this.searchResults.length > 0) {
                 if (this.isMobile && this.bottomSheetHeight > 0) {
                     this.map.setBounds(bounds, 40, 20, this.bottomSheetHeight + 40, 20);
                 } else {
