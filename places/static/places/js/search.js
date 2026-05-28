@@ -234,6 +234,13 @@ createApp({
             this.focusedPlace = place;
             panToPlaceWithOffset(this.map, place, this.isMobile, this.bottomSheetHeight);
 
+            // Clear existing custom overlays
+            this.customOverlays.forEach(o => o.setMap(null));
+            this.customOverlays = [];
+
+            // Display new overlay
+            this.showDetailOverlay(place);
+
             const matchPlace = (p) => {
                 if (p.id && place.id && !String(p.id).startsWith('kakao_') && !String(place.id).startsWith('kakao_')) return p.id === place.id;
                 return p.name === place.name && p.address === place.address;
@@ -257,15 +264,116 @@ createApp({
                         const isVisible = item.offsetParent !== null;
                         return isVisible && titleEl && titleEl.textContent.trim() === place.name;
                     });
-                    if (targetItem) targetItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    if (targetItem) {
+                        const container = targetItem.closest('.sidebar-panel');
+                        if (container) {
+                            const containerRect = container.getBoundingClientRect();
+                            const itemRect = targetItem.getBoundingClientRect();
+                            const relativeTop = itemRect.top - containerRect.top + container.scrollTop;
+                            const targetScrollTop = relativeTop - (container.clientHeight / 2) + (itemRect.height / 2);
+                            container.scrollTo({
+                                top: targetScrollTop,
+                                behavior: 'smooth'
+                            });
+                        }
+                    }
                 }, 10);
             });
+        },
+        async showDetailOverlay(place) {
+            let ratingAvg = parseFloat(place.rating_avg || 0.0);
+            let displayUrl = place.url || place.kakao_place_url;
+
+            // Query DB endpoint to use cached rating or lazy cache new places
+            try {
+                const response = await fetch('/api/places/rating/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({
+                        name: place.name,
+                        address: place.address,
+                        category: place.category || '',
+                        lattitude: place.lattitude,
+                        longtitude: place.longtitude,
+                        kakao_place_url: place.url || place.kakao_place_url || ''
+                    })
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    ratingAvg = parseFloat(data.rating_avg || 0.0);
+                    if (data.kakao_place_url) {
+                        displayUrl = data.kakao_place_url;
+                    }
+                }
+            } catch (e) {
+                console.error("Failed to query place rating:", e);
+            }
+
+            const lat = parseFloat(place.lattitude);
+            const lng = parseFloat(place.longtitude);
+            const latlng = new kakao.maps.LatLng(lat, lng);
+
+            let ratingHtml = '';
+            if (ratingAvg > 0) {
+                ratingHtml = `
+                    <div class="overlay-rating">
+                        <span>⭐ ${ratingAvg.toFixed(1)}</span>
+                    </div>
+                `;
+            } else {
+                ratingHtml = `
+                    <div class="overlay-rating no-rating">
+                        <span>평점 정보 없음</span>
+                    </div>
+                `;
+            }
+
+            const contentNode = document.createElement('div');
+            contentNode.className = 'map-detail-overlay fade-in';
+            contentNode.innerHTML = `
+                <div class="overlay-header">
+                    <span class="overlay-category">${place.category || '장소'}</span>
+                    <button class="overlay-close-btn">&times;</button>
+                </div>
+                <h4 class="overlay-title">${place.name}</h4>
+                <p class="overlay-address">${place.address}</p>
+                <div class="overlay-body">
+                    ${ratingHtml}
+                </div>
+                ${displayUrl ? `
+                <div class="overlay-footer">
+                    <a href="${displayUrl}" target="_blank" class="overlay-btn-reviews">카카오맵 리뷰 보기 ↗</a>
+                </div>
+                ` : ''}
+                <div class="overlay-arrow"></div>
+            `;
+
+            const closeBtn = contentNode.querySelector('.overlay-close-btn');
+            closeBtn.onclick = () => {
+                overlay.setMap(null);
+            };
+
+            const overlay = new kakao.maps.CustomOverlay({
+                content: contentNode,
+                position: latlng,
+                yAnchor: 1.2,
+                zIndex: 1000
+            });
+
+            overlay.setMap(this.map);
+            this.customOverlays.push(overlay);
         },
         updateMarkers(preserveBounds = false) {
             if (!this.map) return;
             
             this.markers.forEach(m => m.setMap(null));
             this.markers = [];
+            
+            this.customOverlays.forEach(o => o.setMap(null));
+            this.customOverlays = [];
             
             const bounds = new kakao.maps.LatLngBounds();
             let hasPoints = false;

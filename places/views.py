@@ -1,7 +1,10 @@
 import os
 import requests
+import logging
+from concurrent.futures import ThreadPoolExecutor
 from django.shortcuts import render
 from django.conf import settings
+from django.db import close_old_connections
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
@@ -11,6 +14,23 @@ from .serializers import PlaceSerializer, ThemeSerializer, HeartSerializer
 from groups.models import Group
 from .utils import get_current_user, seed_database
 from .user_func import search_rating
+
+logger = logging.getLogger(__name__)
+
+# Executor for background rating updates (max 2 concurrent Selenium/Chrome tasks)
+rating_update_executor = ThreadPoolExecutor(max_workers=2)
+
+def update_rating_in_background(place_id, place_name):
+    try:
+        logger.info(f"Starting background rating update for Place {place_id} ({place_name})")
+        rating = search_rating(place_name)
+        Place.objects.filter(id=place_id).update(rating_avg=rating)
+        logger.info(f"Successfully updated rating for Place {place_id} ({place_name}) to {rating}")
+    except Exception as e:
+        logger.error(f"Failed to update rating for Place {place_id} ({place_name}): {e}")
+    finally:
+        close_old_connections()
+
 # 1. HTML Page Renderers
 def landing_page(request):
     seed_database()
@@ -111,12 +131,13 @@ def createPlace(request):
                 "address": full_address,
                 "lattitude": poi.get('noorLat'),
                 "longtitude": poi.get('noorLon'),
-                "rating_avg": search_rating(poi.get('name')),
+                "rating_avg": 0.0,
             }
 
             serializer = PlaceSerializer(data=place_dict)
             if serializer.is_valid():
-                serializer.save()
+                place = serializer.save()
+                rating_update_executor.submit(update_rating_in_background, place.id, poi.get('name'))
                 saved_places.append(serializer.data)
             else:
                 errors.append({"poi_name": poi.get('name'), "error_details": serializer.errors})
@@ -171,9 +192,10 @@ def toggle_heart(request):
                 address=address,
                 lattitude=place_data.get('lattitude'),
                 longtitude=place_data.get('longtitude'),
-                naver_place_url=place_data.get('naver_place_url', ''),
-                rating_avg=search_rating(place_data.get('name'))
+                kakao_place_url=place_data.get('naver_place_url', ''),
+                rating_avg=0.0
             )
+            rating_update_executor.submit(update_rating_in_background, place.id, name)
             
     if not place:
         return Response({"error": "장소 정보가 없습니다."}, status=status.HTTP_400_BAD_REQUEST)
@@ -212,3 +234,37 @@ def get_user_hearts(request):
         
     serializer = HeartSerializer(hearts, many=True)
     return Response(serializer.data)
+
+
+@api_view(['POST'])
+def get_or_create_place_rating(request):
+    name = request.data.get('name')
+    address = request.data.get('address')
+    
+    if not name or not address:
+        return Response({"error": "name and address are required"}, status=status.HTTP_400_BAD_REQUEST)
+        
+    place = Place.objects.filter(name=name, address=address).first()
+    if place:
+        return Response({
+            "exists": True,
+            "rating_avg": place.rating_avg,
+            "kakao_place_url": place.kakao_place_url
+        })
+    else:
+        place = Place.objects.create(
+            name=name,
+            category=request.data.get('category', ''),
+            address=address,
+            lattitude=request.data.get('lattitude'),
+            longtitude=request.data.get('longtitude'),
+            kakao_place_url=request.data.get('kakao_place_url', ''),
+            rating_avg=0.0
+        )
+        rating_update_executor.submit(update_rating_in_background, place.id, name)
+        
+        return Response({
+            "exists": False,
+            "rating_avg": 0.0,
+            "kakao_place_url": place.kakao_place_url
+        })

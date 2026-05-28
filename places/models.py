@@ -11,7 +11,7 @@ class Place(models.Model):
     longtitude = models.DecimalField(max_digits=12, decimal_places=8, null=True)
 
     t_place_url = models.URLField(blank=True)
-    naver_place_url = models.URLField(blank=True) # Added for ERD compatibility
+    kakao_place_url = models.URLField(blank=True) # Added for ERD compatibility
     rating_avg = models.FloatField(default=0.0)
 
     # Property mappings for latitude/longitude

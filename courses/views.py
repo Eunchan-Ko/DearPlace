@@ -228,16 +228,43 @@ def generate_course_personalized(request):
         llm_description=ai_result['course_description']
     )
     
+    course_list = []
+    prev_place = None
     for i, step in enumerate(ai_result['steps']):
-        place = Place.objects.get(id=step['place_id'])
+        try:
+            place = Place.objects.get(id=step['place_id'])
+        except Place.DoesNotExist:
+            place = candidate_places.first()
+            if not place:
+                continue
+        
+        travel_time = 0
+        distance = 0
+        if prev_place:
+            travel_time, distance = get_route_distance_duration(prev_place, place)
+            
         CourseDetail.objects.create(
             course=course,
             place=place,
-            visit_order=i + 1
+            visit_order=i + 1,
+            travel_time_from_prev=travel_time
         )
+        
+        course_list.append({
+            "step": i + 1,
+            "place": PlaceSerializer(place).data,
+            "travel_time_from_prev": travel_time,
+            "distance_from_prev": distance,
+            "description": step.get('reason', '')
+        })
+        
+        prev_place = place
 
     return Response({
         "course_id": course.id,
+        "llm_title": course.llm_title,
+        "llm_description": course.llm_description,
+        "course": course_list,
         "result": ai_result
     }, status=status.HTTP_200_OK)
 

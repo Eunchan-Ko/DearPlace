@@ -44,7 +44,7 @@ class DearPlaceTests(TestCase):
         self.place3 = Place.objects.create(
             name='서울숲 공원',
             category='관광지',
-            address='서울 성동구 서울숲길',
+            address='서울 성동구 성수동 서울숲길',
             lattitude=37.5440,
             longtitude=127.0400
         )
