@@ -128,7 +128,13 @@ createApp({
                     this.sortedDetails = JSON.parse(JSON.stringify(data.details));
                     this.reviews = data.reviews || [];
                     this.isModified = false;
-                    this.updateMap();
+                    this.$nextTick(() => {
+                        if (!this.map) {
+                            this.initMap();
+                        } else {
+                            this.updateMap();
+                        }
+                    });
                 })
                 .catch(err => console.error("Error fetching course:", err));
         },
@@ -148,7 +154,13 @@ createApp({
             .catch(err => console.error("Error switching user:", err));
         },
         initMap() {
+            if (typeof kakao === 'undefined' || !kakao.maps) {
+                return;
+            }
             const container = document.getElementById('map');
+            if (!container) {
+                return;
+            }
             const options = {
                 center: new kakao.maps.LatLng(37.5665, 126.9780),
                 level: 5

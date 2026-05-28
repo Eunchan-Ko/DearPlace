@@ -35,3 +35,20 @@ class Review(models.Model):
 
     def __str__(self):
         return f"Review for {self.course.llm_title} by {self.user.username}"
+
+
+class LLMLog(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    group = models.ForeignKey('groups.Group', on_delete=models.SET_NULL, null=True, blank=True)
+    region = models.CharField(max_length=100, blank=True, null=True)
+    categories = models.JSONField(blank=True, null=True)
+    places_data = models.JSONField(blank=True, null=True)
+    prompt = models.TextField()
+    response_text = models.TextField(blank=True, null=True)
+    success = models.BooleanField(default=False)
+    error_message = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"LLMLog {self.id} - {'Success' if self.success else 'Fail'} ({self.created_at})"
+

@@ -134,7 +134,8 @@ def get_travel_time_seconds(origin, destination):
         return 99999 # 에러 시 큰 값 반환
 
 # 2. AI 호출 함수 (GPT-4o-mini)
-def call_ai_for_course(region, categories, places_data):
+def call_ai_for_course(region, categories, places_data, user=None, group=None):
+    from .models import LLMLog
     
     gms_key = getattr(settings, 'GMS_API_KEY', '')
     gms_url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
@@ -175,17 +176,39 @@ def call_ai_for_course(region, categories, places_data):
         "response_format": {"type": "json_object"}
     }
 
-    
+    response_text = None
+    success = False
+    error_message = None
+
     try:    
         response = requests.post(f"{gms_url}/chat/completions", headers=headers, json=params)
-        response.raise_for_status() # 에러 발생 시 예외 처리
-        print(response)
-        # 2. 결과에서 content만 추출하여 JSON으로 변환
-        result_text = response.json()['choices'][0]['message']['content']
-        return json.loads(result_text)
+        response_text = response.text
+        response.raise_for_status()
+        
+        result_json = response.json()
+        result_content = result_json['choices'][0]['message']['content']
+        parsed_result = json.loads(result_content)
+        success = True
+        return parsed_result
     except Exception as e:
+        error_message = str(e)
         print(f"AI 호출 에러: {e}")
-        return None # 에러 시 None 반환
+        return None
+    finally:
+        try:
+            LLMLog.objects.create(
+                user=user,
+                group=group,
+                region=region,
+                categories=categories,
+                places_data=places_data,
+                prompt=prompt,
+                response_text=response_text,
+                success=success,
+                error_message=error_message
+            )
+        except Exception as log_err:
+            print(f"Failed to save LLM Log: {log_err}")
 
 # 3. 메인 API 함수
 @api_view(['POST'])
@@ -198,16 +221,29 @@ def generate_course_personalized(request):
     if not region:
         return Response({"error": "지역 정보가 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
 
-    # 그룹 멤버들의 좋아요 수집
-    group = Group.objects.get(id=group_id)
-    member_user_ids = group.members.values_list('user_id', flat=True)
-    candidate_places = Place.objects.filter(
-        hearts__user_id__in=member_user_ids,
-        address__icontains=region
-    ).distinct()
+    # 그룹 정보 조회 및 멤버들의 좋아요 수집
+    group = None
+    if group_id:
+        try:
+            group = Group.objects.get(id=group_id)
+        except (Group.DoesNotExist, ValueError, TypeError):
+            pass
 
-    # if not candidate_places.exists():
-    #     return Response({"error": "현재 지역/카테고리에 맞는 찜한 장소가 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+    if group:
+        member_user_ids = group.members.values_list('user_id', flat=True)
+        candidate_places = Place.objects.filter(
+            hearts__user_id__in=member_user_ids,
+            address__icontains=region
+        ).distinct()
+    else:
+        # Fallback if no group context: use current user's hearts or search by address
+        candidate_places = Place.objects.filter(
+            hearts__user_id=user.id,
+            address__icontains=region
+        ).distinct()
+        if not candidate_places.exists():
+            candidate_places = Place.objects.filter(address__icontains=region)
+
     # AI 전달용 데이터 직렬화
     places_data = [
         {"id": p.id, "name": p.name, "category": p.category, "address": p.address}
@@ -217,9 +253,12 @@ def generate_course_personalized(request):
 
     # AI를 통해 코스 생성
     try:
-        ai_result = call_ai_for_course(region, categories, places_data)
+        ai_result = call_ai_for_course(region, categories, places_data, user=user, group=group)
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    if not ai_result:
+        return Response({"error": "AI 코스 생성에 실패했습니다. (외부 API 응답 오류)"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     # DB 저장 로직
     course = Course.objects.create(
@@ -267,6 +306,7 @@ def generate_course_personalized(request):
         "course": course_list,
         "result": ai_result
     }, status=status.HTTP_200_OK)
+
 
 
 # 5. Review submission API
