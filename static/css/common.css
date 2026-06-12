@@ -228,6 +228,15 @@ body {
     transform: translateY(-2px);
 }
 
+.btn-mini {
+    padding: 0.4rem 0.9rem;
+    font-size: 0.85rem;
+    min-width: 4.5rem;
+    border-radius: 999px;
+    font-weight: 700;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+}
+
 .btn-block {
     width: 100%;
 }

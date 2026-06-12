@@ -11,28 +11,8 @@ from groups.models import Group, GroupMember
 
 sk_openAPI_key = getattr(settings, 'SK_OPENAPI_KEY', '')
 
-# Helper to seed database with initial test users, themes, and couples group
+# Helper to seed shared reference data.
 def seed_database():
-    User = get_user_model()
-    
-    # 1. Seed users
-    u1, _ = User.objects.get_or_create(username='cheolsu', defaults={
-        'email': 'cheolsu@example.com',
-        'status': '활기찬 철수'
-    })
-    if _:
-        u1.set_password('password')
-        u1.save()
-        
-    u2, _ = User.objects.get_or_create(username='minji', defaults={
-        'email': 'minji@example.com',
-        'status': '행복한 민지'
-    })
-    if _:
-        u2.set_password('password')
-        u2.save()
-        
-    # 2. Seed themes
     themes_data = [
         {"name": "설렘 가득 (기본)", "icon_url": "sparkles", "ai_prompt_weight": 1.0},
         {"name": "여유 & 힐링", "icon_url": "trees", "ai_prompt_weight": 1.2},
@@ -44,32 +24,13 @@ def seed_database():
             "icon_url": td["icon_url"],
             "ai_prompt_weight": td["ai_prompt_weight"]
         })
-        
-    # 3. Seed a group for Cheolsu & Minji
-    g, created = Group.objects.get_or_create(name="철수와 민지의 성수동 데이트 💖", defaults={"type": "couple"})
-    if created:
-        GroupMember.objects.get_or_create(group=g, user=u1, defaults={"role": "leader"})
-        GroupMember.objects.get_or_create(group=g, user=u2, defaults={"role": "member"})
 
 
-# Helper to fetch or switch simulated user in local test mode
+# Helper to fetch the currently authenticated user.
 def get_current_user(request):
-    User = get_user_model()
-    user_id = request.session.get('simulated_user_id')
-    if user_id:
-        try:
-            return User.objects.get(id=user_id)
-        except User.DoesNotExist:
-            pass
-            
-    user = User.objects.first()
-    if not user:
-        seed_database()
-        user = User.objects.first()
-        
-    if user:
-        request.session['simulated_user_id'] = user.id
-    return user
+    if request.user.is_authenticated:
+        return request.user
+    return None
 
 
 # Haversine distance calculator

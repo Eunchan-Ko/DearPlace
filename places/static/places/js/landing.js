@@ -8,11 +8,22 @@ createApp({
         return {
             mode: 'ai', // 'ai', 'search', 'popular'
             user: null,
-            selectedUser: '',
-            usersList: [],
+            authenticated: false,
+            showLoginModal: false,
+            loginUsername: '',
+            loginPassword: '',
+            loginError: '',
+            csrfToken: '',
             activeGroup: null,
             activeGroupId: null,
             groupsList: [],
+            showSignupModal: false,
+                signupUsername: '',
+                signupPassword: '',
+                signupPasswordConfirm: '',
+                signupEmail: '',
+                signupStatus: '',
+                signupError: '',
             
             region: '',
             selectedCategories: ['명소', '카페', '맛집'],
@@ -36,6 +47,7 @@ createApp({
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.has('region')) this.region = urlParams.get('region');
         if (urlParams.has('theme')) this.selectedTheme = urlParams.get('theme');
+        this.handleSocialLoginError(urlParams);
     },
     watch: {
         mode(newMode) {
@@ -50,15 +62,79 @@ createApp({
                 .then(res => res.json())
                 .then(data => {
                     this.user = data.user;
-                    this.selectedUser = data.user.username;
+                    this.authenticated = data.authenticated;
                     this.activeGroup = data.active_group;
                     this.activeGroupId = data.active_group ? data.active_group.id : null;
-                    this.usersList = data.users_list;
-                    
-                    this.fetchGroups();
+
+                    if (this.authenticated) {
+                        this.fetchGroups();
+                    } else {
+                        this.groupsList = [];
+                    }
                 })
                 .catch(err => console.error("Error fetching user:", err));
         },
+        handleSocialLoginError(urlParams) {
+            const socialError = urlParams.get('social_error');
+            if (!socialError) return;
+
+            const messages = {
+                google_config: 'Google OAuth 설정이 필요합니다. GOOGLE_CLIENT_ID와 GOOGLE_CLIENT_SECRET을 .env에 설정해주세요.',
+                kakao_config: 'Kakao OAuth 설정이 필요합니다. KAKAO_REST_API_KEY를 .env에 설정해주세요.',
+                google: 'Google 로그인에 실패했습니다. 다시 시도해주세요.',
+                kakao: 'Kakao 로그인에 실패했습니다. 다시 시도해주세요.'
+            };
+            const detail = urlParams.get('social_error_detail');
+            this.loginError = detail ? `${messages[socialError] || '소셜 로그인에 실패했습니다.'} (${detail})` : (messages[socialError] || '소셜 로그인에 실패했습니다.');
+            this.showLoginModal = true;
+            urlParams.delete('social_error');
+            urlParams.delete('social_error_detail');
+            const query = urlParams.toString();
+            window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+        },
+            async signup() {
+                this.signupError = '';
+                if (!this.signupUsername || !this.signupPassword || !this.signupPasswordConfirm) {
+                    this.signupError = '아이디, 비밀번호, 비밀번호 확인이 모두 필요합니다.';
+                    return;
+                }
+                if (this.signupPassword !== this.signupPasswordConfirm) {
+                    this.signupError = '비밀번호가 일치하지 않습니다.';
+                    return;
+                }
+                try {
+                    const res = await fetch('/api/users/signup/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': this.getCsrfToken()
+                        },
+                        body: JSON.stringify({
+                            username: this.signupUsername,
+                            password: this.signupPassword,
+                            password_confirm: this.signupPasswordConfirm,
+                            email: this.signupEmail,
+                            status: this.signupStatus
+                        })
+                    });
+                    if (!res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        throw new Error(data.error || '회원가입에 실패했습니다.');
+                    }
+                    const data = await res.json();
+                    this.setCsrfToken(data.csrf_token);
+                    this.showSignupModal = false;
+                    this.showLoginModal = false;
+                    this.signupUsername = '';
+                    this.signupPassword = '';
+                    this.signupPasswordConfirm = '';
+                    this.signupEmail = '';
+                    this.signupStatus = '';
+                    this.fetchCurrentUser();
+                } catch (err) {
+                    this.signupError = err.message;
+                }
+            },
         fetchGroups() {
             fetch('/api/groups/')
                 .then(res => res.json())
@@ -75,23 +151,11 @@ createApp({
                 })
                 .catch(err => console.error("Error fetching popular courses:", err));
         },
-        switchUser() {
-            fetch('/api/users/switch/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': this.getCsrfToken()
-                },
-                body: JSON.stringify({ username: this.selectedUser })
-            })
-            .then(res => res.json())
-            .then(() => {
-                this.fetchCurrentUser();
-                this.fetchPopularCourses();
-            })
-            .catch(err => console.error("Error switching user:", err));
-        },
         switchGroup() {
+            if (!this.authenticated) {
+                this.showLoginModal = true;
+                return;
+            }
             fetch('/api/groups/switch/', {
                 method: 'POST',
                 headers: {
@@ -106,7 +170,19 @@ createApp({
             })
             .catch(err => console.error("Error switching group:", err));
         },
+        openGroupModal() {
+            if (!this.authenticated) {
+                this.showLoginModal = true;
+                return;
+            }
+            this.showGroupModal = true;
+        },
         createGroup() {
+            if (!this.authenticated) {
+                this.showGroupModal = false;
+                this.showLoginModal = true;
+                return;
+            }
             if (!this.newGroupName) return;
             fetch('/api/groups/', {
                 method: 'POST',
@@ -126,6 +202,65 @@ createApp({
                 this.fetchCurrentUser();
             })
             .catch(err => console.error("Error creating group:", err));
+        },
+        async login() {
+            this.loginError = '';
+            if (!this.loginUsername || !this.loginPassword) {
+                this.loginError = '아이디와 비밀번호를 모두 입력해주세요.';
+                return;
+            }
+            try {
+                const res = await fetch('/api/users/login/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({
+                        username: this.loginUsername,
+                        password: this.loginPassword
+                    })
+                });
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error || '로그인에 실패했습니다.');
+                }
+                const data = await res.json();
+                this.setCsrfToken(data.csrf_token);
+                this.showLoginModal = false;
+                this.loginUsername = '';
+                this.loginPassword = '';
+                this.fetchCurrentUser();
+            } catch (err) {
+                this.loginError = err.message;
+            }
+        },
+        async logout() {
+            try {
+                await fetch('/api/users/logout/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    }
+                });
+                this.authenticated = false;
+                this.user = null;
+                this.activeGroup = null;
+                this.activeGroupId = null;
+                this.groupsList = [];
+                this.fetchCurrentUser();
+            } catch (err) {
+                console.error('Logout failed:', err);
+            }
+        },
+        socialLogin(provider) {
+            const nextUrl = encodeURIComponent(window.location.pathname + window.location.search);
+            window.location.href = `/api/users/social-login/${provider}/?next=${nextUrl}`;
+        },
+        socialSignup(provider) {
+            if (this.authenticated) return;
+            this.socialLogin(provider);
         },
         generatePersonalizedCourse() {
             if (!this.region || this.selectedCategories.length === 0){
@@ -176,8 +311,17 @@ createApp({
             window.location.href = `/courses/${courseId}/`;
         },
         getCsrfToken() {
+            if (this.csrfToken) return this.csrfToken;
+            const match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+            if (match) return decodeURIComponent(match[1]);
             const input = document.querySelector('[name=csrfmiddlewaretoken]');
             return input ? input.value : '';
+        },
+        setCsrfToken(token) {
+            if (!token) return;
+            this.csrfToken = token;
+            const input = document.querySelector('[name=csrfmiddlewaretoken]');
+            if (input) input.value = token;
         }
     }
 }).mount('#app');

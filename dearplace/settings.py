@@ -20,8 +20,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Load environment variables from .env
 load_dotenv(BASE_DIR / '.env')
 
-KAKAO_JS_KEY = os.getenv('KAKAO-js-key')
-KAKAO_REST_API_KEY = os.getenv('KAKAO-restAPI-key')
+KAKAO_JS_KEY = os.getenv('KAKAO_JS_KEY') or os.getenv('KAKAO-js-key')
+KAKAO_REST_API_KEY = os.getenv('KAKAO_REST_API_KEY') or os.getenv('KAKAO-restAPI-key')
+KAKAO_CLIENT_SECRET = os.getenv('KAKAO_CLIENT_SECRET', '')
+KAKAO_REDIRECT_URI = os.getenv('KAKAO_REDIRECT_URI', '')
+GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
+GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET', '')
+GOOGLE_REDIRECT_URI = os.getenv('GOOGLE_REDIRECT_URI', '')
 SK_OPENAPI_KEY = os.getenv('SK-openAPI-key')
 GMS_API_KEY = os.getenv('gms-api-key')
 

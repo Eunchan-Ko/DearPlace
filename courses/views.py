@@ -145,7 +145,6 @@ def call_ai_for_course(region, categories, places_data, user=None, group=None):
         "Accept": "application/json",
     }
     # client = OpenAI(api_key=settings.GMS_API_KEY)
-    print(GMS_KEY)
     prompt = f"""
     당신은 전문 데이트 코스 플래너입니다.
     지역: {region}
@@ -235,7 +234,7 @@ def generate_course_personalized(request):
             hearts__user_id__in=member_user_ids,
             address__icontains=region
         ).distinct()
-    else:
+    elif user:
         # Fallback if no group context: use current user's hearts or search by address
         candidate_places = Place.objects.filter(
             hearts__user_id=user.id,
@@ -243,14 +242,14 @@ def generate_course_personalized(request):
         ).distinct()
         if not candidate_places.exists():
             candidate_places = Place.objects.filter(address__icontains=region)
+    else:
+        candidate_places = Place.objects.filter(address__icontains=region)
 
     # AI 전달용 데이터 직렬화
     places_data = [
         {"id": p.id, "name": p.name, "category": p.category, "address": p.address}
         for p in candidate_places
     ]
-    print(places_data)
-
     # AI를 통해 코스 생성
     try:
         ai_result = call_ai_for_course(region, categories, places_data, user=user, group=group)
@@ -313,6 +312,9 @@ def generate_course_personalized(request):
 @api_view(['POST'])
 def create_course_review(request):
     user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
     course_id = request.data.get('course_id')
     rating = request.data.get('rating')
     content = request.data.get('content')

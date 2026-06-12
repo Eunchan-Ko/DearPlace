@@ -163,6 +163,9 @@ def getPlaces(request):
 @api_view(['POST'])
 def toggle_heart(request):
     user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
     place_id = request.data.get('place_id')
     place_data = request.data.get('place_data')
     active_group_id = request.session.get('active_group_id')
@@ -220,6 +223,9 @@ def toggle_heart(request):
 @api_view(['GET'])
 def get_user_hearts(request):
     user = get_current_user(request)
+    if not user:
+        return Response([], status=status.HTTP_200_OK)
+
     active_group_id = request.session.get('active_group_id')
     active_group = None
     if active_group_id:

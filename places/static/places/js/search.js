@@ -1,6 +1,155 @@
-import { fetchCurrentUser, fetchHearts, switchUser, toggleHeartAPI, generateCourseAPI } from './api.js';
-import { checkMobileState, calculateNewSheetHeight } from './mobileLayout.js';
-import { initKakaoMap, panToPlaceWithOffset, createMarker, adjustMapBounds } from './mapControl.js';
+// Helper functions (API calls)
+async function fetchCurrentUser() {
+    const res = await fetch('/api/users/current/');
+    if (!res.ok) throw new Error("Failed to fetch user");
+    return res.json();
+}
+
+async function fetchHearts() {
+    const res = await fetch('/api/places/hearts/');
+    if (!res.ok) throw new Error("Failed to fetch hearts");
+    return res.json();
+}
+
+async function toggleHeartAPI(place, csrfToken) {
+    const bodyData = {};
+    if (place.id && !String(place.id).startsWith('kakao_')) {
+        bodyData.place_id = place.id;
+    } else {
+        bodyData.place_data = {
+            name: place.name,
+            address: place.address,
+            category: place.category,
+            lattitude: place.lattitude,
+            longtitude: place.longtitude,
+            naver_place_url: place.url
+        };
+    }
+    
+    const res = await fetch('/api/places/heart/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+        },
+        body: JSON.stringify(bodyData)
+    });
+    if (!res.ok) throw new Error("Failed to toggle heart");
+    return res.json();
+}
+
+async function generateCourseAPI(requestBody, csrfToken) {
+    const res = await fetch('/api/generate-course-personalized/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+        },
+        body: JSON.stringify(requestBody)
+    });
+    if (!res.ok) throw new Error("코스 생성 실패");
+    return res.json();
+}
+
+function checkMobileState(bottomSheetHeight) {
+    const width = window.innerWidth;
+    const isMobile = width < 768;
+    if (!isMobile) {
+        return { isMobile: false, bottomSheetHeight: 0 };
+    }
+    return { isMobile: true, bottomSheetHeight: bottomSheetHeight || 300 };
+}
+
+function calculateNewSheetHeight(startY, currentY, startHeight) {
+    const delta = startY - currentY;
+    const newHeight = Math.max(100, Math.min(window.innerHeight - 200, startHeight + delta));
+    return newHeight;
+}
+
+function initKakaoMap(containerId, lat, lng, level) {
+    const container = document.getElementById(containerId);
+    const options = {
+        center: new kakao.maps.LatLng(lat, lng),
+        level: level
+    };
+    return new kakao.maps.Map(container, options);
+}
+
+function panToPlaceWithOffset(map, place, isMobile, bottomSheetHeight) {
+    const lat = parseFloat(place.lattitude);
+    const lng = parseFloat(place.longtitude);
+    const latlng = new kakao.maps.LatLng(lat, lng);
+    
+    if (isMobile) {
+        const proj = map.getProjection();
+        if (proj) {
+            const containerPoint = proj.pointFromCoords(latlng);
+            containerPoint.y -= Math.round(bottomSheetHeight / 2);
+            const offsetLatLng = proj.coordsFromPoint(containerPoint);
+            map.setCenter(offsetLatLng);
+        }
+    } else {
+        map.setCenter(latlng);
+    }
+}
+
+function createMarker(map, place, type, onClickCallback) {
+    const lat = parseFloat(place.lattitude);
+    const lng = parseFloat(place.longtitude);
+    const latlng = new kakao.maps.LatLng(lat, lng);
+    
+    let image = null;
+    if (type === 'search') {
+        image = new kakao.maps.MarkerImage(
+            'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%234299E1" width="32" height="32"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/><circle cx="12" cy="10" r="3" fill="white"/></svg>',
+            new kakao.maps.Size(32, 32),
+            { offset: new kakao.maps.Point(16, 32) }
+        );
+    } else if (type === 'heart') {
+        image = new kakao.maps.MarkerImage(
+            'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23FF748C" width="32" height="32"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+            new kakao.maps.Size(32, 32),
+            { offset: new kakao.maps.Point(16, 32) }
+        );
+    } else if (type === 'pin') {
+        image = new kakao.maps.MarkerImage(
+            'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23FFA94D" width="32" height="32"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3" fill="white"/></svg>',
+            new kakao.maps.Size(32, 32),
+            { offset: new kakao.maps.Point(16, 32) }
+        );
+    }
+    
+    const marker = new kakao.maps.Marker({
+        position: latlng,
+        image: image
+    });
+    
+    marker.setMap(map);
+    
+    if (onClickCallback) {
+        kakao.maps.event.addListener(marker, 'click', () => {
+            onClickCallback(place);
+        });
+    }
+    
+    return { marker, latlng };
+}
+
+function adjustMapBounds(map, bounds, isMobile, bottomSheetHeight) {
+    if (isMobile) {
+        const proj = map.getProjection();
+        if (proj) {
+            map.setBounds(bounds);
+            const center = map.getCenter();
+            const containerPoint = proj.pointFromCoords(center);
+            containerPoint.y -= Math.round(bottomSheetHeight / 2);
+            const offsetCenter = proj.coordsFromPoint(containerPoint);
+            map.setCenter(offsetCenter);
+        }
+    } else {
+        map.setBounds(bounds);
+    }
+}
 
 const { createApp } = Vue;
 
@@ -16,7 +165,11 @@ createApp({
     },
     data() {
         return {
-            user: null, selectedUser: '', usersList: [],
+            user: null, authenticated: false, showLoginModal: false,
+            loginUsername: '', loginPassword: '', loginError: '',
+            csrfToken: '',
+            showSignupModal: false,
+            signupUsername: '', signupPassword: '', signupPasswordConfirm: '', signupEmail: '', signupStatus: '', signupError: '',
             region: '', theme: 'default', searchQuery: '', searching: false, activeTab: 'results',
             searchResults: [], heartedPlaces: [], focusedPlace: null, pinnedPlaces: [],
             categories: ['음식점', '카페', '요리주점', '전시', '액티비티'], searchCategory: '', showReSearchBtn: false,
@@ -29,6 +182,7 @@ createApp({
         this.region = urlParams.get('region') || '';
         this.theme = urlParams.get('theme') || 'default';
         this.searchQuery = this.region ? `${this.region} 맛집` : '';
+        this.handleSocialLoginError(urlParams);
         
         this.checkMobile();
         window.addEventListener('resize', this.checkMobile);
@@ -41,16 +195,47 @@ createApp({
     },
     methods: {
         getCsrfToken() {
+            if (this.csrfToken) return this.csrfToken;
+            const match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+            if (match) return decodeURIComponent(match[1]);
             const input = document.querySelector('[name=csrfmiddlewaretoken]');
             return input ? input.value : '';
+        },
+        setCsrfToken(token) {
+            if (!token) return;
+            this.csrfToken = token;
+            const input = document.querySelector('[name=csrfmiddlewaretoken]');
+            if (input) input.value = token;
+        },
+        handleSocialLoginError(urlParams) {
+            const socialError = urlParams.get('social_error');
+            if (!socialError) return;
+
+            const messages = {
+                google_config: 'Google OAuth 설정이 필요합니다. GOOGLE_CLIENT_ID와 GOOGLE_CLIENT_SECRET을 .env에 설정해주세요.',
+                kakao_config: 'Kakao OAuth 설정이 필요합니다. KAKAO_REST_API_KEY를 .env에 설정해주세요.',
+                google: 'Google 로그인에 실패했습니다. 다시 시도해주세요.',
+                kakao: 'Kakao 로그인에 실패했습니다. 다시 시도해주세요.'
+            };
+            const detail = urlParams.get('social_error_detail');
+            this.loginError = detail ? `${messages[socialError] || '소셜 로그인에 실패했습니다.'} (${detail})` : (messages[socialError] || '소셜 로그인에 실패했습니다.');
+            this.showLoginModal = true;
+            urlParams.delete('social_error');
+            urlParams.delete('social_error_detail');
+            const query = urlParams.toString();
+            window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
         },
         async loadUserData() {
             try {
                 const data = await fetchCurrentUser();
                 this.user = data.user;
-                this.selectedUser = data.user.username;
-                this.usersList = data.users_list;
-                this.loadHearts();
+                this.authenticated = data.authenticated;
+                if (this.authenticated) {
+                    this.loadHearts();
+                } else {
+                    this.heartedPlaces = [];
+                    this.updateMarkers(true);
+                }
             } catch(e) { console.error("Error loading user data:", e); }
         },
         async loadHearts() {
@@ -60,11 +245,106 @@ createApp({
                 this.updateMarkers(true);
             } catch(e) { console.error("Error loading hearts:", e); }
         },
-        async switchUser() {
+        async login() {
+            this.loginError = '';
+            if (!this.loginUsername || !this.loginPassword) {
+                this.loginError = '아이디와 비밀번호를 모두 입력해주세요.';
+                return;
+            }
             try {
-                await switchUser(this.selectedUser, this.getCsrfToken());
+                const res = await fetch('/api/users/login/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({
+                        username: this.loginUsername,
+                        password: this.loginPassword
+                    })
+                });
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error || '로그인에 실패했습니다.');
+                }
+                const data = await res.json();
+                this.setCsrfToken(data.csrf_token);
+                this.showLoginModal = false;
+                this.loginUsername = '';
+                this.loginPassword = '';
                 this.loadUserData();
-            } catch(e) { console.error("Error switching user:", e); }
+            } catch (err) {
+                this.loginError = err.message;
+            }
+        },
+        async signup() {
+            this.signupError = '';
+            if (!this.signupUsername || !this.signupPassword || !this.signupPasswordConfirm) {
+                this.signupError = '아이디, 비밀번호, 비밀번호 확인이 모두 필요합니다.';
+                return;
+            }
+            if (this.signupPassword !== this.signupPasswordConfirm) {
+                this.signupError = '비밀번호가 일치하지 않습니다.';
+                return;
+            }
+            try {
+                const res = await fetch('/api/users/signup/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({
+                        username: this.signupUsername,
+                        password: this.signupPassword,
+                        password_confirm: this.signupPasswordConfirm,
+                        email: this.signupEmail,
+                        status: this.signupStatus
+                    })
+                });
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error || '회원가입에 실패했습니다.');
+                }
+                const data = await res.json();
+                this.setCsrfToken(data.csrf_token);
+                this.showSignupModal = false;
+                this.signupUsername = '';
+                this.signupPassword = '';
+                this.signupPasswordConfirm = '';
+                this.signupEmail = '';
+                this.signupStatus = '';
+                this.loadUserData();
+            } catch (err) {
+                this.signupError = err.message;
+            }
+        },
+        async logout() {
+            try {
+                await fetch('/api/users/logout/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    }
+                });
+                this.authenticated = false;
+                this.user = null;
+                this.heartedPlaces = [];
+                this.pinnedPlaces = [];
+                this.updateMarkers(true);
+                this.loadUserData();
+            } catch (err) {
+                console.error('Logout failed:', err);
+            }
+        },
+        socialLogin(provider) {
+            const nextUrl = encodeURIComponent(window.location.pathname + window.location.search);
+            window.location.href = `/api/users/social-login/${provider}/?next=${nextUrl}`;
+        },
+        async socialSignup(provider) {
+            if (this.authenticated) return;
+            this.socialLogin(provider);
         },
         checkMobile() {
             const state = checkMobileState(this.bottomSheetHeight);
@@ -187,6 +467,10 @@ createApp({
             });
         },
         async toggleHeart(place) {
+            if (!this.authenticated) {
+                this.showLoginModal = true;
+                return;
+            }
             try {
                 await toggleHeartAPI(place, this.getCsrfToken());
                 this.loadHearts();

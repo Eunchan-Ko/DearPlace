@@ -9,6 +9,9 @@ from places.utils import get_current_user
 @api_view(['GET', 'POST'])
 def user_groups(request):
     user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
     if request.method == 'GET':
         memberships = GroupMember.objects.filter(user=user)
         groups = [m.group for m in memberships]

@@ -1,13 +1,25 @@
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.chrome.options import Options
-from selenium.common.exceptions import NoSuchElementException, TimeoutException
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
+try:
+    from selenium import webdriver
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.common.keys import Keys
+    from selenium.webdriver.chrome.options import Options
+    from selenium.common.exceptions import NoSuchElementException, TimeoutException
+    from selenium.webdriver.support.ui import WebDriverWait
+    from selenium.webdriver.support import expected_conditions as EC
+    SELENIUM_AVAILABLE = True
+except ImportError:
+    SELENIUM_AVAILABLE = False
+
 import time
 
+
 def search_rating(name):
+    """
+    상호명을 받아 카카오맵에서 검색 후, 첫 번째 검색 결과의 별점을 반환합니다.
+    발견하지 못하거나 에러 발생 시 0.0을 반환합니다.
+    """
+    if not SELENIUM_AVAILABLE:
+        return 0.0
     """
     상호명을 받아 카카오맵에서 검색 후, 첫 번째 검색 결과의 별점을 반환합니다.
     발견하지 못하거나 에러 발생 시 0.0을 반환합니다.

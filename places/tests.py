@@ -2,6 +2,7 @@ from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 import json
+from unittest.mock import patch
 
 from places.models import Place, Theme, Heart
 from groups.models import Group, GroupMember
@@ -15,13 +16,13 @@ class DearPlaceTests(TestCase):
         self.client = Client()
         
         # Create test users
-        self.cheolsu = User.objects.create_user(
-            username='cheolsu', 
+        self.user_a = User.objects.create_user(
+            username='user_a', 
             password='password123',
             status='데이트 코스 찾는 중'
         )
-        self.minji = User.objects.create_user(
-            username='minji', 
+        self.user_b = User.objects.create_user(
+            username='user_b', 
             password='password123',
             status='힐링 코스 선호'
         )
@@ -54,14 +55,14 @@ class DearPlaceTests(TestCase):
         self.theme_healing = Theme.objects.create(name='healing', icon_url='trees')
 
         # Create a group
-        self.group = Group.objects.create(name='철수와 민지의 성수동 데이트 💖', type='couple')
-        GroupMember.objects.create(group=self.group, user=self.cheolsu, role='creator')
-        GroupMember.objects.create(group=self.group, user=self.minji, role='member')
+        self.group = Group.objects.create(name='성수동 데이트 그룹', type='couple')
+        GroupMember.objects.create(group=self.group, user=self.user_a, role='creator')
+        GroupMember.objects.create(group=self.group, user=self.user_b, role='member')
 
     def test_user_creation_and_properties(self):
         """Test User status and custom attributes."""
-        self.assertEqual(self.cheolsu.status, '데이트 코스 찾는 중')
-        self.assertEqual(self.minji.status, '힐링 코스 선호')
+        self.assertEqual(self.user_a.status, '데이트 코스 찾는 중')
+        self.assertEqual(self.user_b.status, '힐링 코스 선호')
 
     def test_place_spelling_alias_properties(self):
         """Test the lat/lng spelling compatibility layers on Place model."""
@@ -81,9 +82,9 @@ class DearPlaceTests(TestCase):
 
     def test_heart_toggle_api(self):
         """Test toggle_heart API toggles favorites for current user & active group."""
-        # Log in user via session
+        # Log in user via Django auth
+        self.client.login(username='user_a', password='password123')
         session = self.client.session
-        session['simulated_user_id'] = self.cheolsu.id
         session['active_group_id'] = self.group.id
         session.save()
 
@@ -97,7 +98,7 @@ class DearPlaceTests(TestCase):
         self.assertEqual(response.status_code, 200)
         data = json.loads(response.content)
         self.assertTrue(data['hearted'])
-        self.assertTrue(Heart.objects.filter(user=self.cheolsu, place=self.place1).exists())
+        self.assertTrue(Heart.objects.filter(user=self.user_a, place=self.place1).exists())
 
         # Toggle again should remove heart
         response = self.client.post(
@@ -108,40 +109,47 @@ class DearPlaceTests(TestCase):
         self.assertEqual(response.status_code, 200)
         data = json.loads(response.content)
         self.assertFalse(data['hearted'])
-        self.assertFalse(Heart.objects.filter(user=self.cheolsu, place=self.place1).exists())
+        self.assertFalse(Heart.objects.filter(user=self.user_a, place=self.place1).exists())
 
     def test_switch_user_api(self):
-        """Test switching simulated active user via POST endpoint."""
+        """Test simulated user switching is removed."""
         url = reverse('accounts:switch_user')
         response = self.client.post(
             url,
-            data=json.dumps({'username': 'minji'}),
+            data=json.dumps({'username': 'user_b'}),
             content_type='application/json'
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.client.session.get('simulated_user_id'), self.minji.id)
+        self.assertEqual(response.status_code, 410)
+        self.assertNotIn('simulated_user_id', self.client.session)
 
     def test_personalized_course_generation_api(self):
         """Test AI course generation mixes user hearts and returns Tmap distance estimations."""
-        # Setup session for cheolsu
+        self.client.login(username='user_a', password='password123')
         session = self.client.session
-        session['simulated_user_id'] = self.cheolsu.id
         session['active_group_id'] = self.group.id
         session.save()
 
-        # Give cheolsu a heart on place3 (서울숲 공원) so it gets prioritized
-        Heart.objects.create(user=self.cheolsu, place=self.place3, active_group=self.group)
+        # Give user_a a heart on place3 (서울숲 공원) so it gets prioritized
+        Heart.objects.create(user=self.user_a, place=self.place3, active_group=self.group)
 
         url = reverse('courses:generate_course_personalized')
-        response = self.client.post(
-            url,
-            data=json.dumps({
-                'region': '성수동',
-                'theme': 'healing',
-                'group_id': self.group.id
-            }),
-            content_type='application/json'
-        )
+        with patch('courses.views.call_ai_for_course') as mocked_ai:
+            mocked_ai.return_value = {
+                'course_title': '성수동 테스트 코스',
+                'course_description': '설명',
+                'steps': [
+                    {'place_id': self.place3.id, 'reason': '추천 이유'}
+                ]
+            }
+            response = self.client.post(
+                url,
+                data=json.dumps({
+                    'region': '성수동',
+                    'theme': 'healing',
+                    'group_id': self.group.id
+                }),
+                content_type='application/json'
+            )
         self.assertEqual(response.status_code, 200)
         data = json.loads(response.content)
         self.assertIn('course', data)
@@ -166,9 +174,7 @@ class DearPlaceTests(TestCase):
             llm_description='설명'
         )
 
-        session = self.client.session
-        session['simulated_user_id'] = self.cheolsu.id
-        session.save()
+        self.client.login(username='user_a', password='password123')
 
         url = reverse('courses:create_course_review')
         response = self.client.post(
@@ -187,9 +193,9 @@ class DearPlaceTests(TestCase):
         self.assertTrue(Review.objects.filter(course=course, rating=4).exists())
 
         # Check points and history incremented
-        self.cheolsu.refresh_from_db()
-        self.assertEqual(self.cheolsu.total_points, 1)
-        self.assertTrue(PointHistory.objects.filter(user=self.cheolsu, amount=1).exists())
+        self.user_a.refresh_from_db()
+        self.assertEqual(self.user_a.total_points, 1)
+        self.assertTrue(PointHistory.objects.filter(user=self.user_a, amount=1).exists())
 
     def test_popular_courses_api(self):
         """Test retrieving the list of recent popular courses."""
@@ -206,4 +212,3 @@ class DearPlaceTests(TestCase):
         data = json.loads(response.content)
         self.assertTrue(len(data) > 0)
         self.assertEqual(data[0]['llm_title'], '인기 테스트 코스')
-

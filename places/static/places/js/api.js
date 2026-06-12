@@ -10,19 +10,6 @@ export async function fetchHearts() {
     return res.json();
 }
 
-export async function switchUser(username, csrfToken) {
-    const res = await fetch('/api/users/switch/', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': csrfToken
-        },
-        body: JSON.stringify({ username })
-    });
-    if (!res.ok) throw new Error("Failed to switch user");
-    return res.json();
-}
-
 export async function toggleHeartAPI(place, csrfToken) {
     const bodyData = {};
     if (place.id && !String(place.id).startsWith('kakao_')) {
@@ -60,5 +47,33 @@ export async function generateCourseAPI(requestBody, csrfToken) {
         body: JSON.stringify(requestBody)
     });
     if (!res.ok) throw new Error("코스 생성 실패");
+    return res.json();
+}
+
+export async function login(username, password, csrfToken) {
+    const res = await fetch('/api/users/login/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+        },
+        body: JSON.stringify({ username, password })
+    });
+    if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || '로그인에 실패했습니다.');
+    }
+    return res.json();
+}
+
+export async function logout(csrfToken) {
+    const res = await fetch('/api/users/logout/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+        }
+    });
+    if (!res.ok) throw new Error('로그아웃에 실패했습니다.');
     return res.json();
 }
