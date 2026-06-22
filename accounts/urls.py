@@ -12,7 +12,11 @@ urlpatterns = [
     path('api/users/signup/', views.signup_view, name='signup'),
     path('api/users/check-username/', views.check_username, name='check_username'),
     path('api/users/social-login/<str:provider>/', views.social_login_view, name='social_login'),
+<<<<<<< HEAD
    # 마이페이지 & 친구 API
+=======
+    # 마이페이지 & 친구 API
+>>>>>>> 3ff7e34e3514aa63e08c1aa17aaada309e92646f
     path('api/users/search/', views.user_search, name='user_search'),
     path('api/users/<str:username>/profile/', views.user_profile, name='user_profile'),
     path('api/users/<str:username>/hearts/', views.user_liked_places, name='user_liked_places'),
