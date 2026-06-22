@@ -4,17 +4,22 @@
 
 /* Custom Variables */
 :root {
-    --primary-gradient: linear-gradient(135deg, #7cc8f8 0%, #bde9ff 100%);
-    --secondary-gradient: linear-gradient(135deg, #dff5ff 0%, #a9dcff 100%);
-    --bg-gradient: linear-gradient(135deg, #f5fbff 0%, #e6f6ff 100%);
-    --glass-bg: rgba(255, 255, 255, 0.65);
-    --glass-border: rgba(255, 255, 255, 0.5);
-    --glass-shadow: 0 8px 32px 0 rgba(74, 154, 205, 0.08);
-    --text-primary: #2d3748;
-    --text-secondary: #718096;
-    --text-muted: #a0aec0;
-    --accent-color: #4a9acd;
-    --primary-color: #4a9acd;
+    --primary-gradient: linear-gradient(135deg, #f06f8c 0%, #ffb0bd 100%);
+    --secondary-gradient: linear-gradient(135deg, #ffe6ea 0%, #fff4d8 100%);
+    --bg-gradient: linear-gradient(135deg, #fffdf8 0%, #fff8ef 52%, #fff3f7 100%);
+    --glass-bg: rgba(255, 255, 255, 0.82);
+    --glass-border: rgba(255, 255, 255, 0.82);
+    --glass-shadow: 0 12px 30px rgba(230, 126, 148, 0.08);
+    --text-primary: #332f35;
+    --text-secondary: #6f686d;
+    --text-muted: #a79fa4;
+    --accent-color: #e86f86;
+    --primary-color: #e86f86;
+    --pastel-mint: #e7f8ee;
+    --pastel-peach: #fff3cc;
+    --pastel-blush: #ffe6ea;
+    --pastel-sky: #fff8ef;
+    --pastel-lavender: #fff3f7;
     --border-radius-lg: 24px;
     --border-radius-md: 16px;
     --font-outfit: 'Outfit', 'Inter', 'Noto Sans KR', sans-serif;
@@ -30,7 +35,7 @@
 body {
     font-family: var(--font-outfit);
     color: var(--text-primary);
-    background-color: #f7fafc;
+    background: var(--bg-gradient);
     min-height: 100vh;
     overflow-x: hidden;
     position: relative;
@@ -44,14 +49,14 @@ body {
     border-radius: 50%;
     filter: blur(120px);
     z-index: -1;
-    opacity: 0.6;
+    opacity: 0.22;
     pointer-events: none;
 }
 
 .bg-glow-1 {
     width: 600px;
     height: 600px;
-    background: #dff5ff;
+    background: #fff3f7;
     top: -200px;
     left: -100px;
     animation: floatGlow 15s infinite alternate ease-in-out;
@@ -60,7 +65,7 @@ body {
 .bg-glow-2 {
     width: 500px;
     height: 500px;
-    background: #e3f2fd;
+    background: #fff8ef;
     bottom: -100px;
     right: -100px;
     animation: floatGlow 20s infinite alternate-reverse ease-in-out;
@@ -69,7 +74,7 @@ body {
 .bg-glow-3 {
     width: 400px;
     height: 400px;
-    background: #edf8ff;
+    background: #fffdf8;
     top: 30%;
     right: 20%;
     animation: floatGlow 18s infinite alternate ease-in-out;
@@ -112,13 +117,13 @@ body {
     color: var(--accent-color);
     width: 2rem;
     height: 3.5rem;
-    fill: #4a9acd;
+    fill: var(--accent-color);
 }
 
 .logo-text {
     font-size: 1.75rem;
     font-weight: 800;
-    letter-spacing: -0.05em;
+    letter-spacing: 0;
     background: var(--primary-gradient);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -131,30 +136,82 @@ body {
     letter-spacing: 0.1em;
     padding: 0.5rem 1rem;
     border-radius: 50px;
-    background: rgba(74, 154, 205, 0.1);
+    background: rgba(255, 230, 234, 0.22);
     color: var(--accent-color);
-    border: 1px solid rgba(74, 154, 205, 0.18);
+    border: 1px solid rgba(255, 230, 234, 0.38);
 }
 
 /* Simulated user controller at header */
 .user-switch-bar {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.75rem;
-    background: rgba(255, 255, 255, 0.85);
-    padding: 0.5rem 1rem;
-    border-radius: 50px;
+    flex-wrap: wrap;
+    background: rgba(255, 255, 255, 0.86);
+    padding: 0.45rem 0.6rem;
+    border-radius: 999px;
     border: 1px solid var(--glass-border);
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+    box-shadow: 0 6px 16px rgba(230, 126, 148, 0.06);
 }
 
 .user-badge-mini {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.55rem;
+    padding: 0.35rem 0.5rem 0.35rem 0.4rem;
+    border-radius: 999px;
     font-size: 0.85rem;
     font-weight: 700;
     color: var(--text-primary);
+    text-decoration: none;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(246, 243, 255, 0.88));
+    border: 1px solid rgba(255, 230, 234, 0.48);
+    box-shadow: none;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.user-badge-mini:hover {
+    transform: translateY(-1px);
+    border-color: rgba(230, 126, 148, 0.48);
+    box-shadow: 0 6px 14px rgba(230, 126, 148, 0.1);
+}
+
+.user-avatar-mini {
+    width: 2rem;
+    height: 2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--secondary-gradient);
+    box-shadow: 0 4px 12px rgba(255, 214, 222, 0.24);
+}
+
+.mypage-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.05rem;
+    line-height: 1.05;
+}
+
+.mypage-label {
+    font-size: 0.72rem;
+    color: var(--accent-color);
+    font-weight: 800;
+}
+
+.mypage-username {
+    font-size: 0.86rem;
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.points-pill {
+    padding: 0.18rem 0.55rem;
+    font-size: 0.7rem;
+    margin-left: 0.1rem;
+    letter-spacing: 0;
 }
 
 .user-select-dropdown {
@@ -176,10 +233,10 @@ body {
 /* Glassmorphic Card */
 .card {
     background: var(--glass-bg);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow);
+    box-shadow: 0 10px 28px rgba(230, 126, 148, 0.07);
     border-radius: var(--border-radius-lg);
     padding: 2.5rem;
     width: 100%;
@@ -214,7 +271,7 @@ body {
 
 .btn-primary:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(74, 154, 205, 0.28);
+    box-shadow: 0 8px 24px rgba(230, 126, 148, 0.24);
 }
 
 .btn-secondary {
@@ -224,7 +281,7 @@ body {
 }
 
 .btn-secondary:hover {
-    background: #f7fafc;
+    background: #fffaf6;
     border-color: var(--text-muted);
     transform: translateY(-2px);
 }
@@ -255,8 +312,8 @@ body {
     bottom: 50px;
     border-radius: 50%;
     background-color: #fff;
-    border: 2px solid #4a9acd;
-    box-shadow: 0 4px 15px rgba(74, 154, 205, 0.25);
+    border: 2px solid var(--accent-color);
+    box-shadow: 0 4px 15px rgba(230, 126, 148, 0.2);
     width: 44px;
     height: 44px;
     display: flex;
@@ -289,7 +346,7 @@ body {
     margin-left: -7px;
     border-width: 7px 7px 0;
     border-style: solid;
-    border-color: #4a9acd transparent;
+    border-color: var(--accent-color) transparent;
     display: block;
     width: 0;
 }
@@ -303,12 +360,12 @@ body {
     position: absolute;
     bottom: 50px;
     border-radius: 20px;
-    background-color: #4a9acd;
+    background-color: var(--accent-color);
     color: white;
     font-size: 0.85rem;
     font-weight: 800;
     padding: 6px 14px;
-    box-shadow: 0 4px 15px rgba(74, 154, 205, 0.3);
+    box-shadow: 0 4px 15px rgba(230, 126, 148, 0.25);
     left: 50%;
     transform: translateX(-50%);
     white-space: nowrap;
@@ -323,7 +380,7 @@ body {
     margin-left: -8px;
     border-width: 8px 8px 0;
     border-style: solid;
-    border-color: #4a9acd transparent;
+    border-color: var(--accent-color) transparent;
     display: block;
     width: 0;
     z-index: 1;

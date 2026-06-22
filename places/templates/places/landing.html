@@ -38,10 +38,13 @@
             
             <!-- Login/logout controls -->
             <div class="user-switch-bar">
-                <a class="user-badge-mini" v-if="authenticated && user" :href="'/' + user.username" style="text-decoration: none; color: inherit;" title="마이페이지">
-                    <span>👤</span>
-                    <span>[[ user.username ]]</span>
-                    <span class="header-tag" style="padding: 0.15rem 0.5rem; font-size: 0.7rem; margin-left: 0.25rem;">[[ user.total_points ]]p</span>
+                <a class="user-badge-mini mypage-link" v-if="authenticated && user" :href="'/' + user.username" title="마이페이지" aria-label="마이페이지로 이동">
+                    <span class="user-avatar-mini">👤</span>
+                    <span class="mypage-copy">
+                        <span class="mypage-label">마이페이지</span>
+                        <span class="mypage-username">[[ user.username ]]</span>
+                    </span>
+                    <span class="header-tag points-pill">[[ user.total_points ]]p</span>
                 </a>
                 <button class="btn-mini btn-secondary" v-if="authenticated" @click="logout" style="margin-left: 0.75rem;">로그아웃</button>
                 <template v-else>
