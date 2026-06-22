@@ -8,12 +8,8 @@ from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.core import signing
 from django.http import JsonResponse
-<<<<<<< HEAD
 from django.shortcuts import redirect, render
-=======
 from django.shortcuts import redirect, render, get_object_or_404
->>>>>>> 9e5bc1c0648d0f6bb325bf80e69202c52cbb353b
-from django.urls import reverse
 from django.middleware.csrf import get_token
 from rest_framework import status
 from rest_framework.response import Response
