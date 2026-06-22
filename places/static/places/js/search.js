@@ -107,7 +107,7 @@ function createMarker(map, place, type, onClickCallback) {
         );
     } else if (type === 'heart') {
         image = new kakao.maps.MarkerImage(
-            'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23FF748C" width="32" height="32"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+            'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%234A9ACD" width="32" height="32"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
             new kakao.maps.Size(32, 32),
             { offset: new kakao.maps.Point(16, 32) }
         );
@@ -510,7 +510,7 @@ createApp({
             return this.focusedPlace.name === place.name && this.focusedPlace.address === place.address;
         },
         getThemeLabel() {
-            const themes = { 'default': '설렘 가득 💖', 'healing': '여유힐링 🌿', 'activity': '액티비티 🏃', 'culture': '예술문화 🎨' };
+            const themes = { 'default': '기본 추천', 'healing': '여유힐링', 'activity': '액티비티', 'culture': '예술문화' };
             return themes[this.theme] || '기본 테마';
         },
         focusPlace(place) {

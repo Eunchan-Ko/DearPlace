@@ -85,16 +85,16 @@ def createPlace(request):
             middle_biz = poi.get('middleBizName', '') # 예: 의료시설, 한식, 카페/디저트
             lower_biz = poi.get('lowerBizName', '')   # 예: 종합병원, 커피전문점
 
-            # 1차 필터링: 데이트와 아예 무관한 대분류는 무조건 패스 (블랙리스트)
+            # 1차 필터링: 코스 장소와 무관한 대분류는 무조건 패스 (블랙리스트)
             BANNED_UPPER = {'의료편의', '공공기관', '교통시설', '금융기관', '교육기관', '기업업종'}
             if upper_biz in BANNED_UPPER:
                 continue
 
-            #  2차 필터링: 살아남은 대분류 중, 데이트용 중분류만 정밀 타기팅 (화이트리스트)
+            # 2차 필터링: 살아남은 대분류 중, 코스용 중분류만 정밀 타기팅 (화이트리스트)
             is_valid_date_spot = False
             
             if upper_biz == '음식점':
-                # 음식점 대분류는 '패스트푸드' 같은 별도 제외 대상을 빼고는 대부분 데이트 코스로 적합
+                # 음식점 대분류는 '패스트푸드' 같은 별도 제외 대상을 빼고는 대부분 코스로 적합
                 if middle_biz not in {'패스트푸드기타'}: 
                     is_valid_date_spot = True
                     
@@ -104,10 +104,10 @@ def createPlace(request):
                     is_valid_date_spot = True
                     
             elif upper_biz in {'문화오락', '관광여가'}:
-                # 극장, 미술관, 공원, 유적지 등은 모두 좋은 데이트 코스
+                # 극장, 미술관, 공원, 유적지 등은 모두 좋은 코스 장소
                 is_valid_date_spot = True
 
-            # 데이트 장소 조건에 맞지 않으면 저장하지 않고 스킵
+            # 코스 장소 조건에 맞지 않으면 저장하지 않고 스킵
             if not is_valid_date_spot:
                 continue
 

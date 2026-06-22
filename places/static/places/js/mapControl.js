@@ -40,7 +40,7 @@ function getMarkerImage(type) {
     let offset = new kakao.maps.Point(20, 43);
     
     if (type === 'search') {
-        const brandColor = '#FF5A5F';
+        const brandColor = '#4A9ACD';
         const fillColor = '#FFFFFF';
         svgString = `
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${brandColor}" stroke-width="2">
@@ -58,12 +58,12 @@ function getMarkerImage(type) {
             <svg xmlns="http://www.w3.org/2000/svg" width="56" height="60" viewBox="0 0 56 60">
                 <defs>
                     <filter id="heart-shadow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#ff758c" flood-opacity="0.4"/>
+                    <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#4a9acd" flood-opacity="0.35"/>
                     </filter>
                 </defs>
                 <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" 
                     fill="#ffffff" 
-                    stroke="#ff758c" 
+                    stroke="#4a9acd" 
                     stroke-width="2" 
                     vector-effect="non-scaling-stroke"
                     filter="url(#heart-shadow)"

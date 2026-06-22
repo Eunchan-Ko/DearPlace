@@ -46,6 +46,7 @@
                 <button class="btn-mini btn-secondary" v-if="authenticated" @click="logout" style="margin-left: 0.75rem;">로그아웃</button>
                 <template v-else>
                     <button class="btn-mini btn-primary" @click="showLoginModal = true" style="margin-left: 0.75rem;">로그인</button>
+                    <a class="btn-mini btn-secondary" href="/signup/">회원가입</a>
                 </template>
             </div>
         </header>
@@ -59,7 +60,7 @@
                 <!-- Course summary header -->
                 <div class="summary-header-card">
                     <div style="margin-bottom: 0.5rem;">
-                        <span class="header-tag" style="font-size: 0.7rem; padding: 0.25rem 0.6rem;">AI 추천 데이트 코스</span>
+                        <span class="header-tag" style="font-size: 0.7rem; padding: 0.25rem 0.6rem;">AI 추천 코스</span>
                     </div>
                     <h2 class="course-title-text">[[ course.llm_title ]]</h2>
                     <p class="course-desc-text">[[ course.llm_description ]]</p>
@@ -109,7 +110,7 @@
 
                 <!-- Ratings and Reviews section -->
                 <div class="review-section-card">
-                    <h3 class="review-section-title">✍️ 데이트 코스 평가 및 후기</h3>
+                    <h3 class="review-section-title">✍️ 코스 평가 및 후기</h3>
                     
                     <!-- Rating selection -->
                     <div class="stars-selection-row">
@@ -186,40 +187,7 @@
                 </div>
 
                 <div style="text-align: center; margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
-                    계정이 없으신가요? <button style="background: none; border: none; color: var(--primary-color); cursor: pointer; font-weight: 700;" @click="showLoginModal = false; showSignupModal = true;">회원가입</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Signup Modal -->
-        <div class="modal-overlay" v-if="showSignupModal && !authenticated" @click.self="showSignupModal = false">
-            <div class="modal-content fade-in" style="max-width: 420px;">
-                <h3 class="modal-title">회원가입</h3>
-                <p class="modal-desc">새 계정을 만들어 DearPlace를 시작하세요.</p>
-                <div class="input-group" style="margin-top: 1rem;">
-                    <label>아이디</label>
-                    <input type="text" v-model="signupUsername" placeholder="아이디를 입력하세요">
-                </div>
-                <div class="input-group" style="margin-top: 0.75rem;">
-                    <label>이메일 (선택)</label>
-                    <input type="email" v-model="signupEmail" placeholder="이메일을 입력하세요">
-                </div>
-                <div class="input-group" style="margin-top: 0.75rem;">
-                    <label>상태 메시지 (선택)</label>
-                    <input type="text" v-model="signupStatus" placeholder="예: 감성적인 여행자">
-                </div>
-                <div class="input-group" style="margin-top: 0.75rem;">
-                    <label>비밀번호</label>
-                    <input type="password" v-model="signupPassword" placeholder="비밀번호를 입력하세요">
-                </div>
-                <div class="input-group" style="margin-top: 0.75rem;">
-                    <label>비밀번호 확인</label>
-                    <input type="password" v-model="signupPasswordConfirm" placeholder="비밀번호를 다시 입력하세요">
-                </div>
-                <div v-if="signupError" style="color: #d32f2f; margin-top: 0.75rem; font-size: 0.95rem;">[[ signupError ]]</div>
-                <div class="modal-actions" style="margin-top: 1.5rem; justify-content: space-between;">
-                    <button class="btn btn-secondary" @click="showSignupModal = false; showLoginModal = true;">로그인 하러 가기</button>
-                    <button class="btn btn-primary" @click="signup">회원가입</button>
+                    계정이 없으신가요? <a href="/signup/" style="color: var(--primary-color); font-weight: 700; text-decoration: none;">회원가입</a>
                 </div>
             </div>
         </div>

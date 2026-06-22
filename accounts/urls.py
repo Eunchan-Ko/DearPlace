@@ -4,6 +4,7 @@ from . import views
 app_name = 'accounts'
 
 urlpatterns = [
+    path('signup/', views.signup_page, name='signup_page'),
     path('api/users/current/', views.current_user, name='current_user'),
     path('api/users/login/', views.login_view, name='login'),
     path('api/users/logout/', views.logout_view, name='logout'),

@@ -30,10 +30,10 @@ function createBubbleSvg(text) {
 <svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
   <defs>
     <filter id="bubble-shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#ff758c" flood-opacity="0.4"/>
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#4a9acd" flood-opacity="0.35"/>
     </filter>
   </defs>
-  <path d="M ${Cx} 4 L ${W - 9} 4 A 17 17 0 0 1 ${W + 8} 21 A 17 17 0 0 1 ${W - 9} 38 L ${Cx + 8} 38 L ${Cx} 46 L ${Cx - 8} 38 L 25 38 A 17 17 0 0 1 8 21 A 17 17 0 0 1 25 4 Z" fill="#ff758c" stroke="#ffffff" stroke-width="2" filter="url(#bubble-shadow)"/>
+  <path d="M ${Cx} 4 L ${W - 9} 4 A 17 17 0 0 1 ${W + 8} 21 A 17 17 0 0 1 ${W - 9} 38 L ${Cx + 8} 38 L ${Cx} 46 L ${Cx - 8} 38 L 25 38 A 17 17 0 0 1 8 21 A 17 17 0 0 1 25 4 Z" fill="#4a9acd" stroke="#ffffff" stroke-width="2" filter="url(#bubble-shadow)"/>
   <text x="${Cx}" y="22" fill="#ffffff" font-size="13.6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle" dominant-baseline="middle">${escapeHtml(text)}</text>
 </svg>
 `.trim();
@@ -325,7 +325,7 @@ createApp({
             const polyline = new kakao.maps.Polyline({
                 path: linePath,
                 strokeWeight: 6,
-                strokeColor: '#ff758c',
+                strokeColor: '#4a9acd',
                 strokeOpacity: 0.85,
                 strokeStyle: 'solid'
             });

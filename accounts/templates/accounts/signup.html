@@ -1,0 +1,102 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DearPlace - 회원가입</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/common.css' %}">
+    <link rel="stylesheet" href="{% static 'accounts/css/signup.css' %}">
+</head>
+<body>
+    <div class="bg-glow bg-glow-1"></div>
+    <div class="bg-glow bg-glow-2"></div>
+    <div class="bg-glow bg-glow-3"></div>
+
+    <main class="app-container" id="app" v-cloak>
+        {% csrf_token %}
+        <header class="app-header">
+            <a href="/" class="logo">
+                <svg class="logo-icon animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/>
+                    <circle cx="12" cy="10" r="3"/>
+                </svg>
+                <span class="logo-text">DearPlace</span>
+            </a>
+            <a class="btn-mini btn-secondary" href="/">홈으로</a>
+        </header>
+
+        <section class="auth-page">
+            <div class="auth-copy">
+                <span class="header-tag">Course Planner</span>
+                <h1>새 계정 만들기</h1>
+                <p>장소를 찜하고, 사용자 취향을 반영한 맞춤 코스를 생성해 보세요.</p>
+            </div>
+
+            <div class="card signup-card fade-in">
+                <h2>회원가입</h2>
+                <p class="signup-desc">아이디와 비밀번호를 입력해 DearPlace를 시작하세요.</p>
+
+                <div class="input-group">
+                    <label>아이디</label>
+                    <div class="inline-field">
+                        <input type="text" v-model="signupUsername" placeholder="아이디를 입력하세요">
+                        <button class="btn btn-secondary" @click="checkUsername" :disabled="checkingUsername">중복확인</button>
+                    </div>
+                    <div v-if="signupUsernameMessage" :class="usernameChecked ? 'form-message success' : 'form-message error'">[[ signupUsernameMessage ]]</div>
+                </div>
+
+                <div class="name-row">
+                    <div class="input-group">
+                        <label>성</label>
+                        <input type="text" v-model="signupLastName" placeholder="성">
+                    </div>
+                    <div class="input-group">
+                        <label>이름</label>
+                        <input type="text" v-model="signupFirstName" placeholder="이름">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label>이메일 (선택)</label>
+                    <input type="email" v-model="signupEmail" placeholder="이메일을 입력하세요">
+                </div>
+
+                <div class="input-group">
+                    <label>상태 메시지 (선택)</label>
+                    <input type="text" v-model="signupStatus" placeholder="예: 여행을 좋아하는 사용자">
+                </div>
+
+                <div class="input-group">
+                    <label>비밀번호</label>
+                    <input type="password" v-model="signupPassword" placeholder="비밀번호를 입력하세요">
+                </div>
+
+                <div class="input-group">
+                    <label>비밀번호 확인</label>
+                    <input type="password" v-model="signupPasswordConfirm" placeholder="비밀번호를 다시 입력하세요">
+                </div>
+
+                <div v-if="signupError" class="form-message error">[[ signupError ]]</div>
+
+                <button class="btn btn-primary btn-block" @click="signup">회원가입</button>
+
+                <div class="auth-switch">
+                    이미 계정이 있으신가요?
+                    <button @click="goLogin">로그인</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="app-footer-text">
+        <p>© 2026 DearPlace. All rights reserved.</p>
+    </footer>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="{% static 'accounts/js/signup.js' %}"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DearPlace Workspace - 데이트 장소 탐색 및 찜하기</title>
+    <title>DearPlace Workspace - 코스 장소 탐색 및 찜하기</title>
     
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,6 +46,7 @@
                 <button class="btn-mini btn-secondary" v-if="authenticated" @click="logout" style="margin-left: 0.75rem;">로그아웃</button>
                 <template v-else>
                     <button class="btn-mini btn-primary" @click="showLoginModal = true" style="margin-left: 0.75rem;">로그인</button>
+                    <a class="btn-mini btn-secondary" href="/signup/">회원가입</a>
                 </template>
             </div>
         </header>
@@ -147,7 +148,7 @@
                         <svg class="placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
                         </svg>
-                        <p>찜한 장소가 없습니다. 하트를 눌러 데이트 코스에 포함할 장소를 찜해 보세요!</p>
+                        <p>찜한 장소가 없습니다. 하트를 눌러 코스에 포함할 장소를 찜해 보세요!</p>
                     </div>
                 </div>
 
@@ -183,10 +184,10 @@
                 <!-- AI course builder kick widget -->
                 <div class="ai-trigger-card" v-if="region">
                     <div class="ai-trigger-title">
-                        <span>✨ AI 초개인화 데이트 코스 킥</span>
+                        <span>✨ AI 초개인화 코스 생성</span>
                     </div>
                     <p class="ai-trigger-desc">
-                        현재 찜해둔 장소들을 핵심 거점으로 삼고, 부족한 부분은 AI가 카테고리별(명소, 카페, 맛집) 최적 동선으로 조립하여 완성형 데이트 코스를 만듭니다.
+                        현재 찜해둔 장소들을 핵심 거점으로 삼고, 부족한 부분은 AI가 카테고리별(명소, 카페, 맛집) 최적 동선으로 조립하여 완성형 코스를 만듭니다.
                     </p>
                     
                     <button class="btn btn-primary" @click="generateCourse" :disabled="generating">
@@ -254,43 +255,11 @@
                 </div>
 
                 <div style="text-align: center; margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
-                    계정이 없으신가요? <button style="background: none; border: none; color: var(--primary-color); cursor: pointer; font-weight: 700;" @click="showLoginModal = false; showSignupModal = true;">회원가입</button>
+                    계정이 없으신가요? <a href="/signup/" style="color: var(--primary-color); font-weight: 700; text-decoration: none;">회원가입</a>
                 </div>
             </div>
         </div>
 
-        <!-- Signup Modal -->
-        <div class="modal-overlay" v-if="showSignupModal && !authenticated" @click.self="showSignupModal = false">
-            <div class="modal-content fade-in" style="max-width: 420px;">
-                <h3 class="modal-title">회원가입</h3>
-                <p class="modal-desc">새 계정을 만들어 DearPlace를 시작하세요.</p>
-                <div class="input-group" style="margin-top: 1rem;">
-                    <label>아이디</label>
-                    <input type="text" v-model="signupUsername" placeholder="아이디를 입력하세요">
-                </div>
-                <div class="input-group" style="margin-top: 0.75rem;">
-                    <label>이메일 (선택)</label>
-                    <input type="email" v-model="signupEmail" placeholder="이메일을 입력하세요">
-                </div>
-                <div class="input-group" style="margin-top: 0.75rem;">
-                    <label>상태 메시지 (선택)</label>
-                    <input type="text" v-model="signupStatus" placeholder="예: 감성적인 여행자">
-                </div>
-                <div class="input-group" style="margin-top: 0.75rem;">
-                    <label>비밀번호</label>
-                    <input type="password" v-model="signupPassword" placeholder="비밀번호를 입력하세요">
-                </div>
-                <div class="input-group" style="margin-top: 0.75rem;">
-                    <label>비밀번호 확인</label>
-                    <input type="password" v-model="signupPasswordConfirm" placeholder="비밀번호를 다시 입력하세요">
-                </div>
-                <div v-if="signupError" style="color: #d32f2f; margin-top: 0.75rem; font-size: 0.95rem;">[[ signupError ]]</div>
-                <div class="modal-actions" style="margin-top: 1.5rem; justify-content: space-between;">
-                    <button class="btn btn-secondary" @click="showSignupModal = false; showLoginModal = true;">로그인 하러 가기</button>
-                    <button class="btn btn-primary" @click="signup">회원가입</button>
-                </div>
-            </div>
-        </div>
     </main>
 
     <!-- Footer -->

@@ -8,7 +8,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.core import signing
 from django.http import JsonResponse
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.middleware.csrf import get_token
 from rest_framework import status
@@ -19,6 +19,10 @@ from groups.models import Group, GroupMember
 from places.utils import get_current_user
 
 logger = logging.getLogger(__name__)
+
+
+def signup_page(request):
+    return render(request, 'accounts/signup.html')
 
 
 @api_view(['GET'])

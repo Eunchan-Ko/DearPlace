@@ -73,26 +73,26 @@ def get_route_distance_duration(p1, p2):
 
 # Custom Title & Description Templates
 def get_personalized_title(region, theme, heart_count):
-    emoji = "💖" if theme == 'default' else "🌿" if theme == 'healing' else "🏃" if theme == 'activity' else "🎨"
-    theme_kor = "달콤설렘" if theme == 'default' else "여유힐링" if theme == 'healing' else "액티비티" if theme == 'activity' else "감성문화"
+    emoji = "✨" if theme == 'default' else "🌿" if theme == 'healing' else "🏃" if theme == 'activity' else "🎨"
+    theme_kor = "기본추천" if theme == 'default' else "여유힐링" if theme == 'healing' else "액티비티" if theme == 'activity' else "감성문화"
     if heart_count > 0:
         return f"{region} {theme_kor} 맞춤 코스! 나의 찜 장소 {heart_count}곳 반영 {emoji}"
-    return f"{region} {theme_kor} 추천 데이트 코스 {emoji}"
+    return f"{region} {theme_kor} 추천 코스 {emoji}"
 
 
 def get_personalized_description(region, theme, places_in_order):
     heart_places = [p[0].name for p in places_in_order if p[2] == "Heart"]
-    theme_desc = "로맨틱한 분위기가 느껴지는" if theme == 'default' else "지친 일상에서 힐링할 수 있는" if theme == 'healing' else "신나고 활동적인 재미가 가득한" if theme == 'activity' else "지적이고 예술적인 취향을 가득 담은"
+    theme_desc = "부담 없이 둘러보기 좋은" if theme == 'default' else "지친 일상에서 힐링할 수 있는" if theme == 'healing' else "신나고 활동적인 재미가 가득한" if theme == 'activity' else "지적이고 예술적인 취향을 가득 담은"
     if heart_places:
-        return f"이용자님이 좋아한 장소인 '{', '.join(heart_places)}'를 포함하여 구성한 초개인화 데이트 코스입니다. {theme_desc} 동선으로 설계되었습니다."
-    return f"{region} 지역의 인기 명소들을 연결하여 구성한 {theme_desc} AI 추천 데이트 코스입니다."
+        return f"이용자님이 좋아한 장소인 '{', '.join(heart_places)}'를 포함하여 구성한 초개인화 코스입니다. {theme_desc} 동선으로 설계되었습니다."
+    return f"{region} 지역의 인기 명소들을 연결하여 구성한 {theme_desc} AI 추천 코스입니다."
 
 
 def get_custom_step_description(type_name, name, source):
     if source == "Heart":
         return f"이용자님이 직접 찜한 장소 '{name}' 입니다. 소중한 취향이 반영되었습니다."
     if type_name == "명소":
-        return f"데이트의 활력을 더해줄 인기 명소 '{name}' 입니다."
+        return f"코스의 활력을 더해줄 인기 명소 '{name}' 입니다."
     elif type_name == "카페":
         return f"함께 여유로운 티타임을 가질 수 있는 카페 '{name}' 입니다."
     return f"기분 좋은 식사를 함께 할 맛집 '{name}' 입니다."

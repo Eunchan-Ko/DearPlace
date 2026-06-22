@@ -146,14 +146,14 @@ def call_ai_for_course(region, categories, places_data, user=None, group=None):
     }
     # client = OpenAI(api_key=settings.GMS_API_KEY)
     prompt = f"""
-    당신은 전문 데이트 코스 플래너입니다.
+    당신은 전문 코스 플래너입니다.
     지역: {region}
     카테고리 구성: {', '.join(categories)}
     
     [가용 장소 리스트]
     {json.dumps(places_data, ensure_ascii=False)}
     
-    위 장소들을 사용하여 {', '.join(categories)} 순서로 3단계 데이트 코스를 구성하세요.
+    위 장소들을 사용하여 {', '.join(categories)} 순서로 3단계 코스를 구성하세요.
     - 각 장소 간 도보 이동 시간은 30분(1800초) 이내여야 합니다.
     - 가장 효율적인 동선을 짜주세요.
     
@@ -420,8 +420,8 @@ def generate_course(request):
     course_instance = Course.objects.create(
         group=None,
         theme=theme_obj,
-        llm_title=f"{region} 일반 추천 데이트 코스",
-        llm_description="일반적으로 추천하는 데이트 코스입니다."
+        llm_title=f"{region} 일반 추천 코스",
+        llm_description="일반적으로 추천하는 코스입니다."
     )
     
     for c_step in course_list:

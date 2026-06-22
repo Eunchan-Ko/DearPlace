@@ -76,7 +76,7 @@ h1 {
 
 .landing-tab-btn:hover {
     color: var(--accent-color);
-    background: rgba(255, 117, 140, 0.03);
+    background: rgba(74, 154, 205, 0.06);
 }
 
 .landing-tab-btn.active {
@@ -129,7 +129,7 @@ h1 {
     outline: none;
     background: #ffffff;
     border-color: var(--accent-color);
-    box-shadow: 0 0 0 4px rgba(255, 117, 140, 0.12);
+    box-shadow: 0 0 0 4px rgba(74, 154, 205, 0.12);
 }
 
 /* Theme Selection Pills */
@@ -176,14 +176,14 @@ h1 {
 
 .theme-option:hover {
     background: rgba(255, 255, 255, 0.95);
-    border-color: rgba(255, 117, 140, 0.3);
+    border-color: rgba(74, 154, 205, 0.28);
     transform: translateY(-2px);
 }
 
 .theme-option.active {
     background: #ffffff;
     border-color: var(--accent-color);
-    box-shadow: 0 4px 12px rgba(255, 117, 140, 0.1);
+    box-shadow: 0 4px 12px rgba(74, 154, 205, 0.12);
     color: var(--accent-color);
     font-weight: 600;
 }
@@ -199,10 +199,11 @@ h1 {
     justify-content: space-between;
     align-items: center;
     padding: 0.75rem 1rem;
-    background: rgba(255, 117, 140, 0.04);
-    border: 1px dashed rgba(255, 117, 140, 0.3);
+    background: linear-gradient(135deg, rgba(223, 245, 255, 0.92), rgba(189, 233, 255, 0.52));
+    border: 1px dashed rgba(74, 154, 205, 0.28);
     border-radius: var(--border-radius-md);
     margin-bottom: 0.5rem;
+    box-shadow: 0 8px 24px rgba(74, 154, 205, 0.08);
 }
 
 .group-trigger-label {
@@ -220,13 +221,19 @@ h1 {
     cursor: pointer;
     background: var(--accent-color);
     color: white;
-    box-shadow: 0 3px 8px rgba(255, 117, 140, 0.2);
+    box-shadow: 0 3px 8px rgba(74, 154, 205, 0.22);
     transition: all 0.2s ease;
 }
 
 .btn-mini:hover {
     transform: translateY(-1px);
-    box-shadow: 0 5px 12px rgba(255, 117, 140, 0.35);
+    box-shadow: 0 5px 12px rgba(74, 154, 205, 0.28);
+}
+
+.btn-mini.btn-secondary {
+    background: #ffffff;
+    color: var(--text-primary);
+    border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
 /* Popular Courses Section */
@@ -251,8 +258,8 @@ h1 {
 
 .popular-course-card:hover {
     transform: translateY(-2px);
-    border-color: rgba(255, 117, 140, 0.15);
-    box-shadow: 0 6px 20px rgba(255, 117, 140, 0.05);
+    border-color: rgba(74, 154, 205, 0.18);
+    box-shadow: 0 6px 20px rgba(74, 154, 205, 0.08);
 }
 
 .popular-title {
@@ -276,7 +283,7 @@ h1 {
 }
 
 .popular-meta span {
-    background: rgba(255,117,140,0.05);
+    background: rgba(74, 154, 205, 0.06);
     padding: 0.25rem 0.6rem;
     border-radius: 12px;
 }
@@ -381,8 +388,8 @@ h1 {
 .dashboard-block-card:hover {
     transform: translateY(-5px);
     background: #ffffff;
-    border-color: rgba(255, 117, 140, 0.2);
-    box-shadow: 0 15px 35px rgba(255, 117, 140, 0.08);
+    border-color: rgba(74, 154, 205, 0.2);
+    box-shadow: 0 15px 35px rgba(74, 154, 205, 0.08);
 }
 
 .dashboard-block-card:hover::after {
@@ -391,13 +398,13 @@ h1 {
 
 /* Color accents on top edges */
 .dashboard-block-card:nth-child(1)::after {
-    background: linear-gradient(90deg, #ff758c, #ff7eb3);
+    background: linear-gradient(90deg, #7cc8f8, #bde9ff);
 }
 .dashboard-block-card:nth-child(2)::after {
-    background: linear-gradient(90deg, #4facfe, #00f2fe);
+    background: linear-gradient(90deg, #9ddcff, #d7f2ff);
 }
 .dashboard-block-card:nth-child(3)::after {
-    background: linear-gradient(90deg, #f9d423, #ff4e50);
+    background: linear-gradient(90deg, #bde9ff, #ecf9ff);
 }
 
 /* Icon Wrappers */
@@ -413,18 +420,18 @@ h1 {
 }
 
 .block-ai {
-    background: linear-gradient(135deg, #ff758c, #ff7eb3);
-    box-shadow: 0 4px 12px rgba(255, 117, 140, 0.25);
+    background: linear-gradient(135deg, #7cc8f8, #bde9ff);
+    box-shadow: 0 4px 12px rgba(74, 154, 205, 0.22);
 }
 
 .block-search {
-    background: linear-gradient(135deg, #4facfe, #00f2fe);
-    box-shadow: 0 4px 12px rgba(79, 172, 254, 0.25);
+    background: linear-gradient(135deg, #9ddcff, #d7f2ff);
+    box-shadow: 0 4px 12px rgba(74, 154, 205, 0.2);
 }
 
 .block-popular {
-    background: linear-gradient(135deg, #f9d423, #ff4e50);
-    box-shadow: 0 4px 12px rgba(255, 78, 80, 0.25);
+    background: linear-gradient(135deg, #bde9ff, #ecf9ff);
+    box-shadow: 0 4px 12px rgba(74, 154, 205, 0.16);
 }
 
 .block-icon {

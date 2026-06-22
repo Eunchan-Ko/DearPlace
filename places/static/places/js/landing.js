@@ -52,6 +52,12 @@ createApp({
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.has('region')) this.region = urlParams.get('region');
         if (urlParams.has('theme')) this.selectedTheme = urlParams.get('theme');
+        if (urlParams.get('login') === '1') {
+            this.showLoginModal = true;
+            urlParams.delete('login');
+            const query = urlParams.toString();
+            window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+        }
         this.handleSocialLoginError(urlParams);
     },
     watch: {
@@ -335,7 +341,7 @@ createApp({
                 window.location.href = `/courses/${data.course_id}/`;
             })
             .catch(err => {
-                alert("AI 데이트 코스 생성 도중 문제가 발생했습니다. 지역명을 수정하여 다시도전 하세요.");
+                alert("AI 코스 생성 도중 문제가 발생했습니다. 지역명을 수정하여 다시도전 하세요.");
                 console.error(err);
             })
             .finally(() => {
@@ -350,6 +356,14 @@ createApp({
             this.fetchPopularCourses();
         },
         goToSearchWorkspace() {
+            if (!this.authenticated) {
+                this.showLoginModal = true;
+                return;
+            }
+            if (!this.activeGroupId) {
+                this.showGroupModal = true;
+                return;
+            }
             window.location.href = '/search/';
         },
         viewCourse(courseId) {
