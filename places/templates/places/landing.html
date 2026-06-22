@@ -46,7 +46,6 @@
                 <button class="btn-mini btn-secondary" v-if="authenticated" @click="logout" style="margin-left: 0.75rem;">로그아웃</button>
                 <template v-else>
                     <button class="btn-mini btn-primary" @click="showLoginModal = true" style="margin-left: 0.75rem;">로그인</button>
-                    <a class="btn-mini btn-secondary" href="/signup/">회원가입</a>
                 </template>
             </div>
         </header>
@@ -223,32 +222,6 @@
                 </div>
             </div>
         </div>
-<<<<<<< HEAD
-        <!-- Inline Group Select Modal -->
-        <div class="modal-overlay" v-if="showGroupModal" @click.self="showGroupModal = false">
-            <div class="modal-content fade-in">
-                <h3 class="modal-title">플래닝 그룹 관리</h3>
-                <p class="modal-desc">함께 코스를 만들 사용자 그룹을 지정하거나 새로 만듭니다.</p>
-                
-                <div class="input-group" style="margin-bottom: 1rem;">
-                    <label>기존 그룹 중 선택</label>
-                    <select class="user-select-dropdown" style="width: 100%; padding: 0.75rem;" v-model="activeGroupId" @change="switchGroup">
-                        <option v-for="g in groupsList" :value="g.id">[[ g.name ]]</option>
-                    </select>
-                </div>
-
-                <div style="border-top: 1px solid rgba(0,0,0,0.06); padding-top: 1rem;">
-                    <label style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 0.5rem;">새 그룹 만들기</label>
-                    <div class="input-group" style="margin-bottom: 0.75rem;">
-                        <input type="text" v-model="newGroupName" placeholder="예: 성수동 주말 나들이">
-                    </div>
-                    <div class="input-group">
-                        <select class="user-select-dropdown" style="width: 100%; padding: 0.75rem;" v-model="newGroupType">
-                            <option value="couple">함께 쓰는 코스</option>
-                            <option value="friends">🍻 친구들과 모임</option>
-                            <option value="family">👨‍👩‍👧‍👦 가족 나들이</option>
-                        </select>
-=======
             <!-- Signup Modal -->
             <div class="modal-overlay" v-if="showSignupModal && !authenticated" @click.self="showSignupModal = false">
                 <div class="modal-content fade-in" style="max-width: 420px;">
@@ -353,7 +326,6 @@
                             </div>
                             <p v-else style="font-size:0.8rem; color:var(--text-secondary); margin:0;">초대할 친구가 없습니다. 마이페이지에서 친구를 먼저 추가하세요.</p>
                         </div>
->>>>>>> 9e5bc1c0648d0f6bb325bf80e69202c52cbb353b
                     </div>
                 </div>
                 <p v-else style="font-size:0.85rem; color:var(--text-secondary);">아직 참여 중인 그룹이 없습니다. 새 그룹을 만들어보세요.</p>
