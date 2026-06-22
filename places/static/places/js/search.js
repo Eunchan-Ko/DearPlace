@@ -117,6 +117,13 @@ function createMarker(map, place, type, onClickCallback) {
             new kakao.maps.Size(32, 32),
             { offset: new kakao.maps.Point(16, 32) }
         );
+    } else if (type === 'group') {
+        // 같은 그룹 구성원이 좋아요한 장소 - 보라색 마커
+        image = new kakao.maps.MarkerImage(
+            'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%239B59B6" width="32" height="32"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/><circle cx="12" cy="10" r="3" fill="white"/></svg>',
+            new kakao.maps.Size(32, 32),
+            { offset: new kakao.maps.Point(16, 32) }
+        );
     }
     
     const marker = new kakao.maps.Marker({
@@ -172,6 +179,7 @@ createApp({
             signupUsername: '', signupPassword: '', signupPasswordConfirm: '', signupEmail: '', signupStatus: '', signupError: '',
             region: '', theme: 'default', searchQuery: '', searching: false, activeTab: 'results',
             searchResults: [], heartedPlaces: [], focusedPlace: null, pinnedPlaces: [],
+            groupPlaces: [], showGroupPlaces: true,
             categories: ['음식점', '카페', '요리주점', '전시', '액티비티'], searchCategory: '', showReSearchBtn: false,
             map: null, markers: [], customOverlays: [], generating: false,
             isMobile: false, bottomSheetHeight: 0
@@ -232,8 +240,10 @@ createApp({
                 this.authenticated = data.authenticated;
                 if (this.authenticated) {
                     this.loadHearts();
+                    this.loadGroupHearts();
                 } else {
                     this.heartedPlaces = [];
+                    this.groupPlaces = [];
                     this.updateMarkers(true);
                 }
             } catch(e) { console.error("Error loading user data:", e); }
@@ -244,6 +254,18 @@ createApp({
                 this.heartedPlaces = data;
                 this.updateMarkers(true);
             } catch(e) { console.error("Error loading hearts:", e); }
+        },
+        async loadGroupHearts() {
+            try {
+                const res = await fetch('/api/places/group-hearts/');
+                if (!res.ok) return;
+                this.groupPlaces = await res.json();
+                this.updateMarkers(true);
+            } catch(e) { console.error("Error loading group hearts:", e); }
+        },
+        toggleGroupPlaces() {
+            this.showGroupPlaces = !this.showGroupPlaces;
+            this.updateMarkers(true);
         },
         async login() {
             this.loginError = '';
@@ -331,6 +353,7 @@ createApp({
                 this.authenticated = false;
                 this.user = null;
                 this.heartedPlaces = [];
+                this.groupPlaces = [];
                 this.pinnedPlaces = [];
                 this.updateMarkers(true);
                 this.loadUserData();
@@ -565,7 +588,9 @@ createApp({
             });
         },
         async showDetailOverlay(place) {
-            let ratingAvg = parseFloat(place.rating_avg || 0.0);
+            // null/undefined는 "아직 평점 조회 전"을 의미하므로 그대로 보존한다 (실제 0.0점과 구분)
+            const parseRating = (v) => (v === null || v === undefined || v === '') ? null : parseFloat(v);
+            let ratingAvg = parseRating(place.rating_avg);
             let displayUrl = place.url || place.kakao_place_url;
 
             // Query DB endpoint to use cached rating or lazy cache new places
@@ -587,7 +612,7 @@ createApp({
                 });
                 if (response.ok) {
                     const data = await response.json();
-                    ratingAvg = parseFloat(data.rating_avg || 0.0);
+                    ratingAvg = parseRating(data.rating_avg);
                     if (data.kakao_place_url) {
                         displayUrl = data.kakao_place_url;
                     }
@@ -601,16 +626,18 @@ createApp({
             const latlng = new kakao.maps.LatLng(lat, lng);
 
             let ratingHtml = '';
-            if (ratingAvg > 0) {
+            if (ratingAvg !== null && !isNaN(ratingAvg)) {
+                // 비동기 조회가 끝나 평점이 존재하는 경우 (실제 0.0점 포함) 노출
                 ratingHtml = `
                     <div class="overlay-rating">
                         <span>⭐ ${ratingAvg.toFixed(1)}</span>
                     </div>
                 `;
             } else {
+                // 아직 평점을 가져오는 중인 경우
                 ratingHtml = `
                     <div class="overlay-rating no-rating">
-                        <span>평점 정보 없음</span>
+                        <span>평점 정보를 불러오는 중...</span>
                     </div>
                 `;
             }
@@ -676,6 +703,16 @@ createApp({
                 hasPoints = true;
             });
             
+            if (this.showGroupPlaces) {
+                this.groupPlaces.forEach(c => {
+                    if (!c.place || c.place.lattitude == null || c.place.longtitude == null) return;
+                    const { marker, latlng } = createMarker(this.map, c.place, 'group', this.focusPlace);
+                    this.markers.push(marker);
+                    bounds.extend(latlng);
+                    hasPoints = true;
+                });
+            }
+
             this.pinnedPlaces.forEach(p => {
                 const { marker } = createMarker(this.map, p, 'pin', this.focusPlace);
                 this.markers.push(marker);

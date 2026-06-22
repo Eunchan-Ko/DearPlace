@@ -13,5 +13,6 @@ urlpatterns = [
     path('api/places/create/', views.createPlace, name='create_place'),
     path('api/places/heart/', views.toggle_heart, name='toggle_heart'),
     path('api/places/hearts/', views.get_user_hearts, name='get_user_hearts'),
+    path('api/places/group-hearts/', views.get_group_hearts, name='get_group_hearts'),
     path('api/places/rating/', views.get_or_create_place_rating, name='get_or_create_place_rating'),
 ]

@@ -142,7 +142,7 @@ def get_or_create_place_obj_from_poi(poi):
                 address=full_address,
                 lattitude=poi.get('noorLat'),
                 longtitude=poi.get('noorLon'),
-                rating_avg=0.0
+                # rating_avg는 비동기 평점 조회 전까지 None으로 둔다
             )
         except Exception:
             pass

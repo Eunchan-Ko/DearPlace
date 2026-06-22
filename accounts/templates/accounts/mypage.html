@@ -1,0 +1,143 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ profile_username }} - DearPlace 마이페이지</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="{% static 'css/common.css' %}">
+    <style>
+        .mypage-wrap { max-width: 900px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+        .mypage-back { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-secondary); text-decoration: none; font-size: 0.9rem; margin-bottom: 1.25rem; }
+        .profile-card { display: flex; align-items: center; gap: 1.25rem; padding: 1.75rem; border-radius: 20px; background: white; box-shadow: 0 8px 30px rgba(0,0,0,0.06); }
+        .profile-avatar { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg,#FF748C,#FFA94D); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: white; flex-shrink: 0; }
+        .profile-name { font-size: 1.5rem; font-weight: 800; font-family: 'Outfit', sans-serif; }
+        .profile-status { color: var(--text-secondary); margin-top: 0.25rem; }
+        .profile-meta { display: flex; gap: 1rem; margin-top: 0.6rem; font-size: 0.85rem; color: var(--text-secondary); }
+        .profile-actions { margin-left: auto; }
+        .section { margin-top: 2rem; }
+        .section-title { font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+        .place-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+        .place-card { padding: 1rem 1.1rem; border-radius: 14px; background: white; box-shadow: 0 4px 16px rgba(0,0,0,0.05); }
+        .place-card h4 { font-weight: 700; margin-bottom: 0.3rem; }
+        .place-card .addr { font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
+        .place-card .rating { font-size: 0.85rem; color: #f59e0b; font-weight: 600; }
+        .empty { color: var(--text-secondary); padding: 1.5rem; text-align: center; background: white; border-radius: 14px; }
+        .conn-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1rem; background: white; border-radius: 12px; margin-bottom: 0.6rem; }
+        .conn-row .uname { font-weight: 600; }
+        .conn-row a { color: var(--primary-color); text-decoration: none; }
+        .conn-row .spacer { margin-left: auto; display: flex; gap: 0.5rem; }
+        .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 0.7rem 1.2rem; border-radius: 10px; z-index: 2000; font-size: 0.9rem; }
+        [v-cloak] { display: none; }
+    </style>
+</head>
+<body>
+    <div class="bg-glow bg-glow-1"></div>
+    <div class="bg-glow bg-glow-2"></div>
+
+    <div id="app" class="mypage-wrap" v-cloak>
+        {% csrf_token %}
+        <a href="/" class="mypage-back">← DearPlace 홈으로</a>
+
+        <!-- Profile -->
+        <div class="profile-card">
+            <div class="profile-avatar">👤</div>
+            <div>
+                <div class="profile-name">[[ profile.username ]]</div>
+                <div class="profile-status">[[ profile.status || '상태 메시지가 없습니다.' ]]</div>
+                <div class="profile-meta">
+                    <span>⭐ [[ profile.total_points ]]p</span>
+                    <span v-if="sharesGroup">👥 같은 그룹 구성원</span>
+                </div>
+            </div>
+            <div class="profile-actions">
+                <!-- 다른 유저 프로필에서의 친구 액션 (수락 불필요) -->
+                <template v-if="relationship.state === 'none'">
+                    <button class="btn btn-primary" @click="addFriend(profile.username)" :disabled="busy">친구 추가</button>
+                </template>
+                <template v-else-if="relationship.state === 'friend'">
+                    <button class="btn btn-secondary" @click="removeFriend(profile.username)" :disabled="busy">친구 삭제</button>
+                </template>
+                <template v-else-if="relationship.state === 'anonymous'">
+                    <a class="btn btn-primary" href="/">로그인하고 친구 추가</a>
+                </template>
+            </div>
+        </div>
+
+        <!-- 본인 페이지: 친구 검색 / 친구 관리 -->
+        <div class="section" v-if="isOwner">
+            <div class="section-title">🧑‍🤝‍🧑 친구 관리</div>
+            <p style="font-size:0.85rem;color:var(--text-secondary);margin:-0.5rem 0 1rem;">친구는 그룹에 초대할 때 사용됩니다. 친구의 좋아요 장소는 같은 그룹에 함께 참여해야 볼 수 있어요.</p>
+
+            <!-- 아이디 검색 -->
+            <div style="margin-bottom: 1.25rem;">
+                <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:0.5rem;">아이디로 친구 검색</p>
+                <div style="display:flex; gap:0.5rem;">
+                    <input type="text" v-model="searchQuery" @input="onSearchInput" @keyup.enter="searchUsers"
+                           placeholder="아이디를 입력하세요" class="input"
+                           style="flex:1; padding:0.6rem 0.9rem; border:1px solid #ddd; border-radius:10px;">
+                    <button class="btn btn-primary" @click="searchUsers" :disabled="busy">검색</button>
+                </div>
+
+                <div style="margin-top:0.75rem;" v-if="searchPerformed">
+                    <div v-if="searchResults.length">
+                        <div class="conn-row" v-for="r in searchResults" :key="'srch'+r.user.id">
+                            <span class="uname"><a :href="'/' + r.user.username">[[ r.user.username ]]</a></span>
+                            <span style="color:var(--text-secondary);font-size:0.8rem;">[[ r.user.status ]]</span>
+                            <span class="spacer">
+                                <button v-if="!r.is_friend" class="btn-mini btn-primary" @click="addFriend(r.user.username)" :disabled="busy">친구 추가</button>
+                                <template v-else>
+                                    <span style="font-size:0.8rem;color:var(--primary-color);">친구</span>
+                                    <button class="btn-mini btn-secondary" @click="removeFriend(r.user.username)" :disabled="busy">삭제</button>
+                                </template>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="empty" v-else>검색 결과가 없습니다.</div>
+                </div>
+            </div>
+
+            <div>
+                <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:0.5rem;">내 친구 ([[ myFriends.length ]]명)</p>
+                <div v-if="myFriends.length">
+                    <div class="conn-row" v-for="u in myFriends" :key="'fr'+u.id">
+                        <span class="uname"><a :href="'/' + u.username">[[ u.username ]]</a></span>
+                        <span class="spacer">
+                            <button class="btn-mini btn-secondary" @click="removeFriend(u.username)" :disabled="busy">삭제</button>
+                        </span>
+                    </div>
+                </div>
+                <div class="empty" v-else>아직 추가한 친구가 없습니다.</div>
+            </div>
+        </div>
+
+        <!-- 좋아요한 장소 -->
+        <div class="section">
+            <div class="section-title">❤️ 좋아요한 장소</div>
+            <div v-if="!canViewHearts" class="empty">같은 그룹에 함께 참여한 구성원만 좋아요한 장소를 볼 수 있습니다.</div>
+            <div v-else-if="likedPlaces.length" class="place-grid">
+                <div class="place-card" v-for="p in likedPlaces" :key="p.id">
+                    <h4>[[ p.name ]]</h4>
+                    <div class="addr">[[ p.address ]]</div>
+                    <div class="rating" v-if="p.rating_avg !== null && p.rating_avg !== undefined">⭐ [[ Number(p.rating_avg).toFixed(1) ]]</div>
+                    <div class="rating" v-else style="color:var(--text-secondary);">평점 정보 없음</div>
+                </div>
+            </div>
+            <div v-else class="empty">아직 좋아요한 장소가 없습니다.</div>
+        </div>
+
+        <div class="toast" v-if="toast">[[ toast ]]</div>
+    </div>
+
+    <script>
+        window.PROFILE_USERNAME = "{{ profile_username|escapejs }}";
+    </script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="{% static 'accounts/js/mypage.js' %}"></script>
+</body>
+</html>

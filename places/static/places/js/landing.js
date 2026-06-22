@@ -37,8 +37,14 @@ createApp({
             popularCourses: [],
 
             showGroupModal: false,
+            showNewGroupModal: false,
             newGroupName: '',
             newGroupType: 'couple',
+            friendsList: [],
+            selectedInvitees: [],
+            groupInvitations: [],
+            inviteOpenGroupId: null,
+            existingInviteSelected: [],
             
             showAiModal: false,
             showPopularModal: false
@@ -78,8 +84,12 @@ createApp({
 
                     if (this.authenticated) {
                         this.fetchGroups();
+                        this.fetchFriends();
+                        this.fetchInvitations();
                     } else {
                         this.groupsList = [];
+                        this.friendsList = [];
+                        this.groupInvitations = [];
                     }
                 })
                 .catch(err => console.error("Error fetching user:", err));
@@ -215,16 +225,96 @@ createApp({
             })
             .catch(err => console.error("Error switching group:", err));
         },
+        fetchFriends() {
+            fetch('/api/friends/')
+                .then(res => res.ok ? res.json() : { friends: [] })
+                .then(data => { this.friendsList = data.friends || []; })
+                .catch(err => console.error("Error fetching friends:", err));
+        },
+        fetchInvitations() {
+            fetch('/api/groups/invitations/')
+                .then(res => res.ok ? res.json() : { invitations: [] })
+                .then(data => { this.groupInvitations = data.invitations || []; })
+                .catch(err => console.error("Error fetching invitations:", err));
+        },
+        respondInvitation(membershipId, action) {
+            fetch(`/api/groups/invitations/${membershipId}/respond/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken()
+                },
+                body: JSON.stringify({ action })
+            })
+            .then(res => res.json())
+            .then(() => {
+                this.fetchInvitations();
+                this.fetchCurrentUser();
+            })
+            .catch(err => console.error("Error responding to invitation:", err));
+        },
+        toggleInvitee(username) {
+            const idx = this.selectedInvitees.indexOf(username);
+            if (idx > -1) this.selectedInvitees.splice(idx, 1);
+            else this.selectedInvitees.push(username);
+        },
+        toggleExistingInvitee(username) {
+            const idx = this.existingInviteSelected.indexOf(username);
+            if (idx > -1) this.existingInviteSelected.splice(idx, 1);
+            else this.existingInviteSelected.push(username);
+        },
+        toggleInvitePanel(groupId) {
+            if (this.inviteOpenGroupId === groupId) {
+                this.inviteOpenGroupId = null;
+            } else {
+                this.inviteOpenGroupId = groupId;
+                this.existingInviteSelected = [];
+                this.fetchFriends();
+            }
+        },
+        selectActiveGroup(groupId) {
+            this.activeGroupId = groupId;
+            this.switchGroup();
+        },
+        inviteToGroup(groupId) {
+            if (!this.existingInviteSelected.length) return;
+            fetch(`/api/groups/${groupId}/invite/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken()
+                },
+                body: JSON.stringify({ invitee_usernames: this.existingInviteSelected })
+            })
+            .then(res => res.json())
+            .then(data => {
+                alert(data.message || '초대를 완료했습니다.');
+                this.inviteOpenGroupId = null;
+                this.existingInviteSelected = [];
+            })
+            .catch(err => console.error("Error inviting to group:", err));
+        },
         openGroupModal() {
             if (!this.authenticated) {
                 this.showLoginModal = true;
                 return;
             }
+            this.fetchFriends();
+            this.fetchInvitations();
+            this.inviteOpenGroupId = null;
             this.showGroupModal = true;
+        },
+        openNewGroupModal() {
+            this.fetchFriends();
+            this.newGroupName = '';
+            this.newGroupType = 'couple';
+            this.selectedInvitees = [];
+            this.showGroupModal = false;
+            this.showNewGroupModal = true;
         },
         createGroup() {
             if (!this.authenticated) {
-                this.showGroupModal = false;
+                this.showNewGroupModal = false;
                 this.showLoginModal = true;
                 return;
             }
@@ -237,13 +327,15 @@ createApp({
                 },
                 body: JSON.stringify({
                     name: this.newGroupName,
-                    type: this.newGroupType
+                    type: this.newGroupType,
+                    invitee_usernames: this.selectedInvitees
                 })
             })
             .then(res => res.json())
             .then(data => {
-                this.showGroupModal = false;
+                this.showNewGroupModal = false;
                 this.newGroupName = '';
+                this.selectedInvitees = [];
                 this.fetchCurrentUser();
             })
             .catch(err => console.error("Error creating group:", err));

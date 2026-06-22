@@ -38,11 +38,14 @@
             
             <!-- Login/logout controls -->
             <div class="user-switch-bar">
-                <div class="user-badge-mini" v-if="authenticated && user">
+                <a class="user-badge-mini" v-if="authenticated && user" :href="'/' + user.username" style="text-decoration: none; color: inherit;" title="마이페이지">
                     <span>👤</span>
                     <span>[[ user.username ]]</span>
                     <span class="header-tag" style="padding: 0.15rem 0.5rem; font-size: 0.7rem; margin-left: 0.25rem;">[[ user.total_points ]]p</span>
-                </div>
+                </a>
+                <button class="btn-mini btn-secondary" v-if="authenticated && groupPlaces.length" @click="toggleGroupPlaces" style="margin-left: 0.75rem;" :title="showGroupPlaces ? '그룹 구성원 장소 숨기기' : '그룹 구성원 장소 보기'">
+                    👥 그룹 장소 [[ showGroupPlaces ? 'ON' : 'OFF' ]]
+                </button>
                 <button class="btn-mini btn-secondary" v-if="authenticated" @click="logout" style="margin-left: 0.75rem;">로그아웃</button>
                 <template v-else>
                     <button class="btn-mini btn-primary" @click="showLoginModal = true" style="margin-left: 0.75rem;">로그인</button>

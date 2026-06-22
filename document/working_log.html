@@ -78,5 +78,77 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>8. 장소 평점(rating_avg) None 처리 — 실제 0.0점과 미조회 상태 구분</h2>
+        <ul>
+            <li><code>places/models.py</code>: <code>rating_avg</code>를 <code>null=True, default=None</code>으로 변경 (실제 0.0점과 "아직 조회 전" 상태 구분)</li>
+            <li><code>places/migrations/0003_alter_place_rating_avg.py</code>: 마이그레이션 추가 및 적용</li>
+            <li><code>places/views.py</code>, <code>places/utils.py</code>: 장소 생성 시 <code>rating_avg=0.0</code> 강제 입력 제거 → None으로 생성, 비동기 작업(<code>update_rating_in_background</code>)이 실제 평점으로 갱신</li>
+            <li><code>places/static/places/js/search.js</code>: 평점 파싱 시 null 보존, 평점이 존재할 때(실제 0.0 포함)만 노출하고 미조회 시 "평점 정보를 불러오는 중..." 표시</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>9. 평점 스크래핑 방식 변경 — 카카오 장소 상세 페이지 직접 조회</h2>
+        <ul>
+            <li><code>places/user_func.py</code>: <code>search_rating(name, place_url)</code>로 변경. 카카오 장소 상세 페이지(<code>https://place.map.kakao.com/{id}</code>)에 직접 접속해 <code>&lt;span class="num_star"&gt;</code> 값을 추출하도록 개선 (더 정확). URL이 없으면 기존 상호명 검색 방식으로 폴백, 실패 시 None 반환</li>
+            <li><code>places/views.py</code>: <code>update_rating_in_background</code>에 <code>place_url</code> 인자 추가, 평점을 찾았을 때만(<code>rating is not None</code>) 갱신. 장소 생성 시 저장된 <code>kakao_place_url</code>을 백그라운드 작업에 전달</li>
+            <li><code>places/views.py</code> <code>get_or_create_place_rating</code>: 기존 장소라도 <code>rating_avg</code>가 None이면 평점 조회를 재시도</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>10. 평점 일괄 재스크래핑 임시 스크립트 추가</h2>
+        <ul>
+            <li><code>rescrape_ratings.py</code>: DB의 Place 중 <code>rating_avg</code>가 None 또는 0.0인 항목을 변경된 스크래퍼로 재조회하는 임시 스크립트. <code>--limit</code>, <code>--dry-run</code>, <code>--delay</code> 옵션 지원. 평점을 못 찾으면(None) 건너뛰고, 찾으면 DB 갱신</li>
+            <li>실행 예: <code>python rescrape_ratings.py</code> (대상 22개 / 전체 103개 확인됨)</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>11. 마이페이지 & 유저 커넥션(상호 친구) 기능</h2>
+        <ul>
+            <li><code>accounts/models.py</code>: <code>Connection</code> 모델 추가 (신청→수락 방식, status=pending/accepted, 수락 커넥션 최대 3명). 헬퍼: <code>accepted_for</code>, <code>connection_count</code>, <code>is_full</code>, <code>connected_user_ids</code>, <code>between</code>. 마이그레이션 <code>0002_connection</code> 추가·적용</li>
+            <li><code>accounts/views.py</code>: <code>mypage_page</code>(페이지 렌더), <code>user_profile</code>(프로필+관계상태), <code>user_liked_places</code>(본인·커넥션만 좋아요 장소 조회, 그 외 403), <code>my_connections</code>, <code>connection_request</code>, <code>connection_respond</code>(accept/reject, 수락 시 양측 정원 재확인), <code>connection_remove</code></li>
+            <li><code>accounts/urls.py</code>: 커넥션·프로필 API 라우트 등록. <code>dearplace/urls.py</code>: <code>&lt;str:username&gt;/</code> 캐치올을 모든 라우트 뒤에 배치 (search/·admin/·api/ 미충돌 검증 완료)</li>
+            <li><code>accounts/templates/accounts/mypage.html</code>, <code>accounts/static/accounts/js/mypage.js</code>: 프로필 헤더, 관계별 액션 버튼(신청/취소/수락/거절/해제), 본인 페이지 커넥션 관리(받은·보낸 신청·커넥션 목록), 좋아요 장소 그리드</li>
+            <li><code>places/views.py</code> <code>get_connection_hearts</code> + <code>places/urls.py</code> <code>api/places/connection-hearts/</code>: 상호 커넥션 유저가 좋아요한 장소 반환</li>
+            <li><code>places/static/places/js/search.js</code>: 커넥션 장소를 보라색 마커로 지도에 표시, ON/OFF 토글. <code>search.html</code>·<code>landing.html</code>: 유저 뱃지를 마이페이지(<code>/&lt;username&gt;</code>) 링크로 변경</li>
+            <li>검증: 신청→수락 플로우, 최대 3명 제한(신청·수락 시점), 좋아요 공개범위(403/200), 라우팅 우선순위, 마이페이지 렌더·404를 Django 테스트 클라이언트로 확인</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>12. 마이페이지 아이디 검색으로 커넥션 관리</h2>
+        <ul>
+            <li><code>accounts/views.py</code> <code>user_search</code> + <code>accounts/urls.py</code> <code>api/users/search/</code>: 아이디(username) 부분일치로 유저 검색(최대 10명, 본인 제외), 각 결과에 현재 유저와의 관계 상태 포함</li>
+            <li><code>accounts/templates/accounts/mypage.html</code>, <code>accounts/static/accounts/js/mypage.js</code>: 본인 페이지 커넥션 관리 영역에 아이디 검색 입력·결과 목록 추가. 결과마다 관계 상태에 따라 신청/취소/수락·거절/해제 버튼 노출, 액션 후 검색·커넥션 목록 자동 갱신</li>
+            <li>검증: 검색 결과·관계상태 표기, 본인 제외, 비로그인 401, 빈 쿼리 처리, <code>search/</code>와 <code>&lt;username&gt;/profile/</code> 라우트 우선순위 확인</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>13. 커넥션 → 친구추가 + 그룹 기반 공개로 재설계</h2>
+        <ul>
+            <li>설계 변경: 수락 기반 상호 커넥션을 폐지하고, <strong>수락 불필요한 단방향 친구추가</strong>로 전환. 친구추가만으로는 좋아요 장소를 볼 수 없고, <strong>같은 그룹에 함께 참여</strong>해야 서로의 좋아요 장소를 볼 수 있도록 변경</li>
+            <li><code>accounts/models.py</code>: <code>Connection</code> 삭제, <code>Friend</code>(owner→friend, unique) 추가. <code>accounts/views.py</code>: 친구 추가/삭제/목록, 그룹 공유 기반 <code>can_view_hearts</code>(<code>shares_accepted_group</code>) 적용, 좋아요 조회는 같은 그룹 구성원만 허용(그 외 403). 마이그레이션 <code>0003_friend_delete_connection</code></li>
+            <li><code>groups/models.py</code>: <code>GroupMember.status</code>(pending/accepted) 추가. <code>groups/views.py</code>: 그룹 생성 시 친구 초대(<code>invitee_usernames</code>, pending 생성), 초대 목록/응답(<code>my_invitations</code>, <code>respond_invitation</code>), 구성원 조회(<code>group_members</code>), 참여중 그룹만 조회·전환. 마이그레이션 <code>0002_groupmember_status</code></li>
+            <li><code>places/views.py</code>: <code>get_connection_hearts</code> → <code>get_group_hearts</code>(활성 그룹의 다른 구성원이 좋아요한 장소). 라우트 <code>api/places/group-hearts/</code></li>
+            <li>프론트: <code>mypage</code> 친구 추가·삭제·목록 UI로 교체, 좋아요 공개 안내 문구 변경. <code>landing</code> 그룹 생성 모달에 친구 초대 체크박스·받은 그룹 초대 수락/거절 추가. <code>search</code> 지도 마커를 그룹 구성원 장소(보라색)로 전환, 토글 라벨 변경</li>
+            <li>검증: 친구추가(무승인·단방향), 그룹 전 좋아요 비공개(403), 친구만 초대 가능, 초대 수락 후 상호 공개(200)·비구성원 차단(403), 그룹 지도 마커 노출을 Django 테스트 클라이언트로 확인</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>14. 그룹 관리 모달 UI 분리 (메인=기존 그룹, 새 그룹은 별도 모달)</h2>
+        <ul>
+            <li>기존 단일 모달에 그룹 선택·생성·친구초대가 한꺼번에 있어 혼란스럽던 것을 분리: <strong>메인 모달</strong>은 내 그룹 목록을 중심으로 보여주고(선택·그룹별 친구 초대), <strong>새 그룹 만들기</strong>는 버튼으로 별도 모달에서 생성</li>
+            <li><code>groups/views.py</code> <code>invite_to_group</code> + 라우트 <code>api/groups/&lt;id&gt;/invite/</code>: 기존 그룹에 친구 초대(참여중 구성원만, 본인 친구만 pending 생성)</li>
+            <li><code>places/templates/places/landing.html</code>: 그룹 관리 메인 모달(내 그룹 목록·활성표시·그룹별 초대 패널·받은 초대) + 새 그룹 모달(이름·유형·친구초대) 분리</li>
+            <li><code>places/static/places/js/landing.js</code>: <code>showNewGroupModal</code>, <code>inviteOpenGroupId</code>, <code>existingInviteSelected</code> 상태와 <code>openNewGroupModal</code>·<code>toggleInvitePanel</code>·<code>inviteToGroup</code>·<code>selectActiveGroup</code> 메서드 추가</li>
+            <li>검증: 기존 그룹 초대(친구만/비친구 skip), 비구성원 초대 차단(403), 구성원의 초대 허용, 라우트 우선순위 확인</li>
+        </ul>
+    </div>
+
 </body>
 </html>
