@@ -68,5 +68,15 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>7. 회원가입 모달 개선 (아이디 중복확인 · 성/이름 분리)</h2>
+        <ul>
+            <li><code>accounts/views.py</code>: <code>check_username</code> 뷰 추가 (아이디 중복 확인 API), <code>signup_view</code>에서 <code>last_name</code>(성)·<code>first_name</code>(이름) 저장</li>
+            <li><code>accounts/urls.py</code>: <code>api/users/check-username/</code> 경로 등록</li>
+            <li><code>places/templates/places/landing.html</code>: 회원가입 모달에 중복확인 버튼·결과 메시지 및 성/이름 분리 입력칸 추가</li>
+            <li><code>places/static/places/js/landing.js</code>: <code>checkUsername()</code> 추가, <code>usernameChecked</code> flag 도입 (아이디 변경 시 무효화), 회원가입 버튼 클릭 시 중복확인 완료 여부 검사</li>
+        </ul>
+    </div>
+
 </body>
 </html>

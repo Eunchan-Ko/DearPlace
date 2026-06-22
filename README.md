@@ -4,6 +4,38 @@
 
 ---
 
+## 프로젝트 열기 (Opening the Project)
+1. 프로젝트 폴더에 접속해 `venv` 가상환경을 생성합니다.
+   ```bash
+   python -m venv venv
+   ```
+2. 가상환경을 활성화합니다.
+    - Windows
+      ```bash
+      venv\Scripts\activate
+      ```
+    - MacOS/Linux
+      ```bash
+      source venv/bin/activate
+      ```
+3. 프로젝트에 필요한 패키지를 설치합니다.
+    ```bash
+    pip install -r requirements.txt
+    ```
+4. Django 서버를 실행합니다.
+    ```bash
+    python manage.py runserver
+    ```
+5. NODE.js가 설치되어 있다면 필요한 패키지를 설치합니다.
+    ```bash
+    npm install
+    ```
+6. 프론트엔드 개발 서버를 실행합니다.
+    ```bash
+    npm run dev
+    ```
+---
+
 ## ✨ 주요 기능 (Key Features)
 
 ### 1. 장소 탐색 및 좋아요

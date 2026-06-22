@@ -229,7 +229,21 @@
                     <p class="modal-desc">새 계정을 만들어 DearPlace를 시작하세요.</p>
                     <div class="input-group" style="margin-top: 1rem;">
                         <label>아이디</label>
-                        <input type="text" v-model="signupUsername" placeholder="아이디를 입력하세요">
+                        <div style="display: flex; gap: 0.5rem;">
+                            <input type="text" v-model="signupUsername" placeholder="아이디를 입력하세요" style="flex: 1;">
+                            <button class="btn btn-secondary" style="white-space: nowrap; padding: 0 1rem;" @click="checkUsername" :disabled="checkingUsername">중복확인</button>
+                        </div>
+                        <div v-if="signupUsernameMessage" :style="{ color: usernameChecked ? '#2e7d32' : '#d32f2f', marginTop: '0.4rem', fontSize: '0.85rem' }">[[ signupUsernameMessage ]]</div>
+                    </div>
+                    <div style="display: flex; gap: 0.75rem; margin-top: 0.75rem;">
+                        <div class="input-group" style="flex: 1;">
+                            <label>성</label>
+                            <input type="text" v-model="signupLastName" placeholder="성">
+                        </div>
+                        <div class="input-group" style="flex: 1;">
+                            <label>이름</label>
+                            <input type="text" v-model="signupFirstName" placeholder="이름">
+                        </div>
                     </div>
                     <div class="input-group" style="margin-top: 0.75rem;">
                         <label>이메일 (선택)</label>

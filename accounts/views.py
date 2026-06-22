@@ -21,6 +21,21 @@ from places.utils import get_current_user
 logger = logging.getLogger(__name__)
 
 
+@api_view(['GET'])
+def check_username(request):
+    username = (request.GET.get('username') or '').strip()
+    if not username:
+        return Response({"error": "아이디를 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST)
+
+    User = get_user_model()
+    exists = User.objects.filter(username=username).exists()
+    return Response({
+        "username": username,
+        "available": not exists,
+        "message": "이미 존재하는 아이디입니다." if exists else "사용 가능한 아이디입니다."
+    })
+
+
 @api_view(['POST'])
 def signup_view(request):
     username = request.data.get('username')
@@ -28,23 +43,27 @@ def signup_view(request):
     password_confirm = request.data.get('password_confirm')
     email = request.data.get('email', '')
     status_msg = request.data.get('status', '새로운 사용자')
-    
+    last_name = request.data.get('last_name', '')
+    first_name = request.data.get('first_name', '')
+
     if not username or not password or not password_confirm:
         return Response({"error": "아이디, 비밀번호, 비밀번호 확인이 모두 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
-    
+
     if password != password_confirm:
         return Response({"error": "비밀번호가 일치하지 않습니다."}, status=status.HTTP_400_BAD_REQUEST)
-    
+
     User = get_user_model()
     if User.objects.filter(username=username).exists():
         return Response({"error": "이미 존재하는 아이디입니다."}, status=status.HTTP_400_BAD_REQUEST)
-    
+
     try:
         user = User.objects.create_user(
             username=username,
             password=password,
             email=email,
-            status=status_msg
+            status=status_msg,
+            last_name=last_name,
+            first_name=first_name
         )
         login(request, user)
         
