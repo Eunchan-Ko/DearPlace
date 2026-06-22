@@ -12,7 +12,8 @@ class Place(models.Model):
 
     t_place_url = models.URLField(blank=True)
     kakao_place_url = models.URLField(blank=True) # Added for ERD compatibility
-    rating_avg = models.FloatField(default=0.0)
+    # null = 아직 평점을 가져오지 않은 상태 (실제 0.0점과 구분하기 위함)
+    rating_avg = models.FloatField(null=True, blank=True, default=None)
 
     # Property mappings for latitude/longitude
     @property

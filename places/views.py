@@ -20,12 +20,16 @@ logger = logging.getLogger(__name__)
 # Executor for background rating updates (max 2 concurrent Selenium/Chrome tasks)
 rating_update_executor = ThreadPoolExecutor(max_workers=2)
 
-def update_rating_in_background(place_id, place_name):
+def update_rating_in_background(place_id, place_name, place_url=None):
     try:
         logger.info(f"Starting background rating update for Place {place_id} ({place_name})")
-        rating = search_rating(place_name)
-        Place.objects.filter(id=place_id).update(rating_avg=rating)
-        logger.info(f"Successfully updated rating for Place {place_id} ({place_name}) to {rating}")
+        rating = search_rating(name=place_name, place_url=place_url)
+        if rating is not None:
+            Place.objects.filter(id=place_id).update(rating_avg=rating)
+            logger.info(f"Successfully updated rating for Place {place_id} ({place_name}) to {rating}")
+        else:
+            # 평점을 찾지 못한 경우 rating_avg를 None(미조회)으로 유지한다
+            logger.info(f"No rating found for Place {place_id} ({place_name}); leaving rating_avg as is")
     except Exception as e:
         logger.error(f"Failed to update rating for Place {place_id} ({place_name}): {e}")
     finally:
@@ -131,7 +135,7 @@ def createPlace(request):
                 "address": full_address,
                 "lattitude": poi.get('noorLat'),
                 "longtitude": poi.get('noorLon'),
-                "rating_avg": 0.0,
+                "rating_avg": None,  # 비동기 평점 조회 전까지 None
             }
 
             serializer = PlaceSerializer(data=place_dict)
@@ -196,9 +200,9 @@ def toggle_heart(request):
                 lattitude=place_data.get('lattitude'),
                 longtitude=place_data.get('longtitude'),
                 kakao_place_url=place_data.get('naver_place_url', ''),
-                rating_avg=0.0
+                # rating_avg는 비동기 평점 조회 전까지 None
             )
-            rating_update_executor.submit(update_rating_in_background, place.id, name)
+            rating_update_executor.submit(update_rating_in_background, place.id, name, place.kakao_place_url)
             
     if not place:
         return Response({"error": "장소 정보가 없습니다."}, status=status.HTTP_400_BAD_REQUEST)
@@ -237,9 +241,51 @@ def get_user_hearts(request):
     hearts = Heart.objects.filter(user=user)
     if active_group:
         hearts = hearts.filter(active_group=active_group)
-        
+
     serializer = HeartSerializer(hearts, many=True)
     return Response(serializer.data)
+
+
+@api_view(['GET'])
+def get_group_hearts(request):
+    """현재 활성 그룹의 다른 구성원들이 좋아요(Heart)한 장소 목록. 내 지도에 표시하기 위함.
+    같은 그룹에 함께 속한 경우에만 서로의 좋아요 장소를 볼 수 있다."""
+    user = get_current_user(request)
+    if not user:
+        return Response([], status=status.HTTP_200_OK)
+
+    active_group_id = request.session.get('active_group_id')
+    if not active_group_id:
+        return Response([], status=status.HTTP_200_OK)
+
+    from groups.models import GroupMember
+    # 본인이 해당 그룹의 참여중 구성원인지 확인
+    if not GroupMember.objects.filter(
+        group_id=active_group_id, user=user, status=GroupMember.STATUS_ACCEPTED
+    ).exists():
+        return Response([], status=status.HTTP_200_OK)
+
+    member_ids = GroupMember.objects.filter(
+        group_id=active_group_id, status=GroupMember.STATUS_ACCEPTED
+    ).exclude(user=user).values_list('user_id', flat=True)
+    if not member_ids:
+        return Response([], status=status.HTTP_200_OK)
+
+    # 해당 그룹 컨텍스트에서 구성원들이 좋아요한 장소
+    hearts = Heart.objects.filter(
+        active_group_id=active_group_id, user_id__in=list(member_ids)
+    ).select_related('place', 'user')
+
+    # 같은 장소를 여러 구성원이 좋아요했을 수 있으므로 장소 단위로 합치고 owner를 모은다
+    by_place = {}
+    for h in hearts:
+        entry = by_place.get(h.place_id)
+        if entry is None:
+            entry = {"place": PlaceSerializer(h.place).data, "owners": []}
+            by_place[h.place_id] = entry
+        entry["owners"].append({"id": h.user_id, "username": h.user.username})
+
+    return Response(list(by_place.values()))
 
 
 @api_view(['POST'])
@@ -252,6 +298,10 @@ def get_or_create_place_rating(request):
         
     place = Place.objects.filter(name=name, address=address).first()
     if place:
+        # 아직 평점이 조회되지 않은(None) 장소는 백그라운드 조회를 다시 시도한다
+        if place.rating_avg is None:
+            place_url = place.kakao_place_url or request.data.get('kakao_place_url', '')
+            rating_update_executor.submit(update_rating_in_background, place.id, name, place_url)
         return Response({
             "exists": True,
             "rating_avg": place.rating_avg,
@@ -265,12 +315,12 @@ def get_or_create_place_rating(request):
             lattitude=request.data.get('lattitude'),
             longtitude=request.data.get('longtitude'),
             kakao_place_url=request.data.get('kakao_place_url', ''),
-            rating_avg=0.0
+            # rating_avg는 비동기 평점 조회 전까지 None
         )
-        rating_update_executor.submit(update_rating_in_background, place.id, name)
-        
+        rating_update_executor.submit(update_rating_in_background, place.id, name, place.kakao_place_url)
+
         return Response({
             "exists": False,
-            "rating_avg": 0.0,
+            "rating_avg": place.rating_avg,  # None: 아직 평점 조회 전
             "kakao_place_url": place.kakao_place_url
         })

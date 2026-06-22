@@ -8,7 +8,11 @@ from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.core import signing
 from django.http import JsonResponse
+<<<<<<< HEAD
 from django.shortcuts import redirect, render
+=======
+from django.shortcuts import redirect, render, get_object_or_404
+>>>>>>> 9e5bc1c0648d0f6bb325bf80e69202c52cbb353b
 from django.urls import reverse
 from django.middleware.csrf import get_token
 from rest_framework import status
@@ -16,7 +20,10 @@ from rest_framework.response import Response
 from rest_framework.decorators import api_view
 
 from groups.models import Group, GroupMember
+from places.models import Heart
+from places.serializers import PlaceSerializer
 from places.utils import get_current_user
+from .models import Friend
 
 logger = logging.getLogger(__name__)
 
@@ -99,8 +106,8 @@ def current_user(request):
             pass
             
     if not active_group:
-        # Fallback to user's first group member group
-        member = GroupMember.objects.filter(user=user).first()
+        # Fallback to user's first accepted group membership
+        member = GroupMember.objects.filter(user=user, status=GroupMember.STATUS_ACCEPTED).first()
         if member:
             active_group = member.group
             request.session['active_group_id'] = active_group.id
@@ -129,7 +136,7 @@ def login_view(request):
 
     login(request, user)
 
-    member = GroupMember.objects.filter(user=user).first()
+    member = GroupMember.objects.filter(user=user, status=GroupMember.STATUS_ACCEPTED).first()
     if member and not request.session.get('active_group_id'):
         request.session['active_group_id'] = member.group.id
 
@@ -150,6 +157,177 @@ def logout_view(request):
 @api_view(['POST'])
 def switch_user(request):
     return Response({"error": "사용자 전환 기능은 제거되었습니다. 로그인으로 사용자를 변경하세요."}, status=status.HTTP_410_GONE)
+
+
+# =====================================================================
+# MyPage & Friends
+# =====================================================================
+
+def mypage_page(request, username):
+    """domain.com/<username> 마이페이지 렌더링"""
+    User = get_user_model()
+    target = get_object_or_404(User, username=username)
+    kakao_js_key = getattr(settings, 'KAKAO_JS_KEY', '')
+    return render(request, 'accounts/mypage.html', {
+        'profile_username': target.username,
+        'KAKAO_MAP_JS_KEY': kakao_js_key,
+    })
+
+
+def _accepted_group_ids(user):
+    """user가 참여중(accepted)인 그룹 id 집합"""
+    return set(
+        GroupMember.objects.filter(
+            user=user, status=GroupMember.STATUS_ACCEPTED
+        ).values_list('group_id', flat=True)
+    )
+
+
+def shares_accepted_group(viewer, target):
+    """두 유저가 같은 그룹에 함께 참여(accepted)하고 있는지 여부"""
+    if viewer is None or target is None:
+        return False
+    if viewer.id == target.id:
+        return True
+    return bool(_accepted_group_ids(viewer) & _accepted_group_ids(target))
+
+
+def _friend_state(viewer, target):
+    """viewer 입장에서 target과의 친구 관계 상태"""
+    if viewer is None:
+        return "anonymous"
+    if viewer.id == target.id:
+        return "self"
+    return "friend" if Friend.is_friend(viewer, target) else "none"
+
+
+@api_view(['GET'])
+def user_profile(request, username):
+    """대상 유저의 프로필 + 현재 로그인 유저와의 관계 정보"""
+    User = get_user_model()
+    target = get_object_or_404(User, username=username)
+    viewer = get_current_user(request)
+
+    state = _friend_state(viewer, target)
+    # 좋아요 장소는 같은 그룹에 함께 속한 경우에만 공개 (친구 추가만으로는 불가)
+    can_view_hearts = (state == "self") or shares_accepted_group(viewer, target)
+
+    return Response({
+        "user": serialize_user(target),
+        "relationship": {"state": state},
+        "is_friend": state == "friend",
+        "can_view_hearts": can_view_hearts,
+        "shares_group": shares_accepted_group(viewer, target) and state != "self",
+    })
+
+
+@api_view(['GET'])
+def user_liked_places(request, username):
+    """대상 유저가 좋아요(Heart)한 장소 목록.
+    본인 또는 같은 그룹에 함께 속한 구성원만 조회 가능."""
+    User = get_user_model()
+    target = get_object_or_404(User, username=username)
+    viewer = get_current_user(request)
+
+    is_self = viewer is not None and viewer.id == target.id
+    if not is_self and not shares_accepted_group(viewer, target):
+        return Response(
+            {"error": "같은 그룹에 속한 구성원만 좋아요한 장소를 볼 수 있습니다."},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    hearts = Heart.objects.filter(user=target).select_related('place').order_by('-created_at')
+    # 동일 장소 중복 제거 (그룹별로 여러 Heart가 있을 수 있음)
+    seen = set()
+    places = []
+    for h in hearts:
+        if h.place_id in seen:
+            continue
+        seen.add(h.place_id)
+        places.append(PlaceSerializer(h.place).data)
+
+    return Response(places)
+
+
+@api_view(['GET'])
+def user_search(request):
+    """아이디(username)로 유저 검색. 친구 추가 대상을 찾기 위함.
+    각 결과에 현재 로그인 유저와의 친구 관계 상태를 함께 반환한다."""
+    viewer = get_current_user(request)
+    if not viewer:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    query = (request.GET.get('q') or '').strip()
+    if not query:
+        return Response([])
+
+    User = get_user_model()
+    matches = User.objects.filter(
+        username__icontains=query
+    ).exclude(id=viewer.id).order_by('username')[:10]
+
+    results = []
+    for target in matches:
+        results.append({
+            "user": serialize_user(target),
+            "relationship": {"state": _friend_state(viewer, target)},
+            "is_friend": Friend.is_friend(viewer, target),
+        })
+    return Response(results)
+
+
+@api_view(['GET'])
+def my_friends(request):
+    """현재 로그인 유저의 친구 목록"""
+    viewer = get_current_user(request)
+    if not viewer:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    friends = Friend.objects.filter(owner=viewer).select_related('friend').order_by('friend__username')
+    return Response({
+        "friends": [serialize_user(f.friend) for f in friends],
+    })
+
+
+@api_view(['POST'])
+def friend_add(request):
+    """친구 추가 (상대 수락 불필요). body: {username}"""
+    viewer = get_current_user(request)
+    if not viewer:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    username = request.data.get('username')
+    if not username:
+        return Response({"error": "username이 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
+
+    User = get_user_model()
+    target = get_object_or_404(User, username=username)
+
+    if target.id == viewer.id:
+        return Response({"error": "자기 자신은 친구로 추가할 수 없습니다."}, status=status.HTTP_400_BAD_REQUEST)
+
+    _, created = Friend.objects.get_or_create(owner=viewer, friend=target)
+    if not created:
+        return Response({"message": "이미 친구로 추가된 유저입니다."})
+    return Response({"message": "친구로 추가했습니다."}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+def friend_remove(request):
+    """친구 삭제. body: {username}"""
+    viewer = get_current_user(request)
+    if not viewer:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    username = request.data.get('username')
+    if not username:
+        return Response({"error": "username이 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
+
+    User = get_user_model()
+    target = get_object_or_404(User, username=username)
+
+    Friend.objects.filter(owner=viewer, friend=target).delete()
+    return Response({"message": "친구를 삭제했습니다."})
 
 
 def social_login_view(request, provider):
@@ -196,7 +374,7 @@ def finish_social_login(request, provider, social_id, email='', nickname=''):
 
     login(request, user)
 
-    member = GroupMember.objects.filter(user=user).first()
+    member = GroupMember.objects.filter(user=user, status=GroupMember.STATUS_ACCEPTED).first()
     if member and not request.session.get('active_group_id'):
         request.session['active_group_id'] = member.group.id
 

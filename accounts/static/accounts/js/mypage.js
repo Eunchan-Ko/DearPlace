@@ -1,0 +1,144 @@
+const { createApp } = Vue;
+
+createApp({
+    compilerOptions: {
+        delimiters: ['[[', ']]']
+    },
+    data() {
+        return {
+            profileUsername: window.PROFILE_USERNAME,
+            currentUser: null,
+            authenticated: false,
+
+            profile: { username: window.PROFILE_USERNAME, status: '', total_points: 0 },
+            relationship: { state: 'anonymous' },
+            canViewHearts: false,
+            sharesGroup: false,
+
+            likedPlaces: [],
+
+            myFriends: [],
+
+            searchQuery: '',
+            searchResults: [],
+            searchPerformed: false,
+
+            busy: false,
+            toast: ''
+        };
+    },
+    computed: {
+        isOwner() {
+            return this.relationship.state === 'self';
+        }
+    },
+    mounted() {
+        this.init();
+    },
+    methods: {
+        getCsrfToken() {
+            const match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+            if (match) return decodeURIComponent(match[1]);
+            const input = document.querySelector('[name=csrfmiddlewaretoken]');
+            return input ? input.value : '';
+        },
+        showToast(msg) {
+            this.toast = msg;
+            setTimeout(() => { this.toast = ''; }, 2500);
+        },
+        async init() {
+            await this.fetchCurrentUser();
+            await this.fetchProfile();
+            if (this.canViewHearts) this.fetchLikedPlaces();
+            if (this.relationship.state === 'self') this.fetchFriends();
+        },
+        async fetchCurrentUser() {
+            try {
+                const res = await fetch('/api/users/current/');
+                const data = await res.json();
+                this.currentUser = data.user;
+                this.authenticated = data.authenticated;
+            } catch (e) { console.error('current user 조회 실패', e); }
+        },
+        async fetchProfile() {
+            try {
+                const res = await fetch(`/api/users/${encodeURIComponent(this.profileUsername)}/profile/`);
+                if (!res.ok) throw new Error('프로필 조회 실패');
+                const data = await res.json();
+                this.profile = data.user;
+                this.relationship = data.relationship;
+                this.canViewHearts = data.can_view_hearts;
+                this.sharesGroup = data.shares_group;
+            } catch (e) { console.error(e); }
+        },
+        async fetchLikedPlaces() {
+            try {
+                const res = await fetch(`/api/users/${encodeURIComponent(this.profileUsername)}/hearts/`);
+                if (!res.ok) return;
+                this.likedPlaces = await res.json();
+            } catch (e) { console.error('좋아요 장소 조회 실패', e); }
+        },
+        async fetchFriends() {
+            try {
+                const res = await fetch('/api/friends/');
+                if (!res.ok) return;
+                const data = await res.json();
+                this.myFriends = data.friends;
+            } catch (e) { console.error('친구 목록 조회 실패', e); }
+        },
+        async postJson(url, body) {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken()
+                },
+                body: JSON.stringify(body || {})
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || '요청에 실패했습니다.');
+            return data;
+        },
+        async refresh() {
+            await this.fetchProfile();
+            if (this.relationship.state === 'self') this.fetchFriends();
+            if (this.canViewHearts) this.fetchLikedPlaces();
+            if (this.searchPerformed && this.searchQuery.trim()) this.searchUsers();
+        },
+        onSearchInput() {
+            if (!this.searchQuery.trim()) {
+                this.searchResults = [];
+                this.searchPerformed = false;
+            }
+        },
+        async searchUsers() {
+            const q = this.searchQuery.trim();
+            if (!q) { this.searchResults = []; this.searchPerformed = false; return; }
+            try {
+                const res = await fetch(`/api/users/search/?q=${encodeURIComponent(q)}`);
+                if (!res.ok) return;
+                this.searchResults = await res.json();
+                this.searchPerformed = true;
+            } catch (e) { console.error('유저 검색 실패', e); }
+        },
+        async addFriend(username) {
+            if (!this.authenticated) { window.location.href = '/'; return; }
+            this.busy = true;
+            try {
+                const data = await this.postJson('/api/friends/add/', { username });
+                this.showToast(data.message);
+                await this.refresh();
+            } catch (e) { this.showToast(e.message); }
+            finally { this.busy = false; }
+        },
+        async removeFriend(username) {
+            this.busy = true;
+            try {
+                const data = await this.postJson('/api/friends/remove/', { username });
+                this.showToast(data.message);
+                await this.refresh();
+            } catch (e) { this.showToast(e.message); }
+            finally { this.busy = false; }
+        }
+    }
+}).mount('#app');
