@@ -1,5 +1,8 @@
 import os
+import sys
 import random
+import subprocess
+import threading
 import requests
 from math import radians, cos, sin, asin, sqrt
 
@@ -10,6 +13,35 @@ from places.models import Place, Theme, RouteCache
 from groups.models import Group, GroupMember
 
 sk_openAPI_key = getattr(settings, 'SK_OPENAPI_KEY', '')
+
+# rescrape_ratings.py 비동기 실행 디바운스용 상태
+_rescrape_lock = threading.Lock()
+_rescrape_proc = None
+
+
+def trigger_rescrape_async(limit=30, delay=0.5):
+    """
+    평점 미조회(None/0.0) 장소를 rescrape_ratings.py로 다시 스크래핑한다.
+    detached 자식 프로세스로 1회 실행하며, 요청을 블로킹하지 않는다.
+    이미 실행 중인 작업이 있으면 새로 띄우지 않는다(중복 크롬 방지).
+    """
+    global _rescrape_proc
+    with _rescrape_lock:
+        if _rescrape_proc is not None and _rescrape_proc.poll() is None:
+            return False  # 아직 이전 작업이 돌고 있음
+        script = os.path.join(settings.BASE_DIR, 'rescrape_ratings.py')
+        if not os.path.exists(script):
+            return False
+        try:
+            _rescrape_proc = subprocess.Popen(
+                [sys.executable, script, '--limit', str(limit), '--delay', str(delay)],
+                cwd=str(settings.BASE_DIR),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
+        except Exception:
+            return False
 
 # Helper to seed shared reference data.
 def seed_database():
@@ -118,6 +150,63 @@ def search_tmap_keyword(keyword, api_key):
     except Exception:
         pass
     return []
+
+
+# Kakao Local keyword search helper
+def search_kakao_keyword(query, size=15):
+    """
+    카카오 로컬 키워드 검색 API로 장소를 조회한다.
+    실패 시 빈 리스트를 반환한다(예외를 밖으로 던지지 않음).
+    각 document: id, place_name, category_name, category_group_name,
+    address_name, road_address_name, x(경도), y(위도), place_url
+    """
+    # 로컬(키워드 검색)은 로그인용 키와 앱이 다를 수 있어 전용 키를 사용한다.
+    api_key = getattr(settings, 'KAKAO_LOCAL_API_KEY', '') or getattr(settings, 'KAKAO_REST_API_KEY', '')
+    if not api_key or not query:
+        return []
+    url = "https://dapi.kakao.com/v2/local/search/keyword.json"
+    headers = {"Authorization": f"KakaoAK {api_key}"}
+    params = {"query": query, "size": size}
+    try:
+        response = requests.get(url, headers=headers, params=params, timeout=5)
+        if response.status_code == 200:
+            return response.json().get('documents', [])
+    except Exception:
+        pass
+    return []
+
+
+# 카카오 document -> Place 변환/생성 (name+address 기준 dedup)
+def get_or_create_place_from_kakao(doc):
+    if not doc:
+        return None
+    name = doc.get('place_name')
+    if not name:
+        return None
+    address = doc.get('road_address_name') or doc.get('address_name') or ''
+
+    # category_group_name이 비어있으면 category_name의 마지막 세그먼트를 사용
+    category = doc.get('category_group_name') or ''
+    if not category:
+        category_name = doc.get('category_name', '')
+        if category_name:
+            category = category_name.split('>')[-1].strip()
+
+    place = Place.objects.filter(name=name, address=address).first()
+    if not place:
+        try:
+            place = Place.objects.create(
+                name=name,
+                category=category,
+                address=address,
+                lattitude=doc.get('y'),   # 위도
+                longtitude=doc.get('x'),  # 경도
+                kakao_place_url=doc.get('place_url', ''),
+                # rating_avg는 비동기 평점 조회 전까지 None으로 둔다
+            )
+        except Exception:
+            place = Place.objects.filter(name=name, address=address).first()
+    return place
 
 
 # POI convert helper
