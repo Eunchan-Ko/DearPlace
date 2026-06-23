@@ -30,10 +30,10 @@ function createBubbleSvg(text) {
 <svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
   <defs>
     <filter id="bubble-shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#4a9acd" flood-opacity="0.35"/>
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#e86f86" flood-opacity="0.28"/>
     </filter>
   </defs>
-  <path d="M ${Cx} 4 L ${W - 9} 4 A 17 17 0 0 1 ${W + 8} 21 A 17 17 0 0 1 ${W - 9} 38 L ${Cx + 8} 38 L ${Cx} 46 L ${Cx - 8} 38 L 25 38 A 17 17 0 0 1 8 21 A 17 17 0 0 1 25 4 Z" fill="#4a9acd" stroke="#ffffff" stroke-width="2" filter="url(#bubble-shadow)"/>
+  <path d="M ${Cx} 4 L ${W - 9} 4 A 17 17 0 0 1 ${W + 8} 21 A 17 17 0 0 1 ${W - 9} 38 L ${Cx + 8} 38 L ${Cx} 46 L ${Cx - 8} 38 L 25 38 A 17 17 0 0 1 8 21 A 17 17 0 0 1 25 4 Z" fill="#e86f86" stroke="#ffffff" stroke-width="2" filter="url(#bubble-shadow)"/>
   <text x="${Cx}" y="22" fill="#ffffff" font-size="13.6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle" dominant-baseline="middle">${escapeHtml(text)}</text>
 </svg>
 `.trim();
@@ -73,6 +73,8 @@ createApp({
             sortedDetails: [],
             focusedIndex: 0,
             isModified: false,
+            canEditCourse: false,
+            isPublicCourse: false,
             saving: false,
             
             // Reviews form
@@ -86,7 +88,13 @@ createApp({
             map: null,
             markers: [],
             polylines: [],
-            customOverlays: []
+            customOverlays: [],
+
+            // Drag reorder
+            draggedIndex: null,
+            dragOverIndex: null,
+            dragMoved: false,
+            touchStartY: 0
         };
     },
     mounted() {
@@ -156,6 +164,11 @@ createApp({
                     this.course = data;
                     this.sortedDetails = JSON.parse(JSON.stringify(data.details));
                     this.reviews = data.reviews || [];
+                    const params = new URLSearchParams(window.location.search);
+                    this.canEditCourse = params.get('view') === '1'
+                        ? false
+                        : (Boolean(data.can_edit) || params.get('edit') === '1');
+                    this.isPublicCourse = Boolean(data.is_public);
                     this.isModified = false;
                     this.$nextTick(() => {
                         if (!this.map) {
@@ -317,22 +330,25 @@ createApp({
                 this.markers.push(marker);
                 
                 kakao.maps.event.addListener(marker, 'click', () => {
-                    this.focusStage(idx, detail.place);
+                    this.focusedIndex = idx;
+                    this.openKakaoPlace(detail.place);
                 });
             });
             
             // Draw connecting path polyline
-            const polyline = new kakao.maps.Polyline({
-                path: linePath,
-                strokeWeight: 6,
-                strokeColor: '#4a9acd',
-                strokeOpacity: 0.85,
-                strokeStyle: 'solid'
-            });
-            
-            polyline.setMap(this.map);
-            this.polylines.push(polyline);
-            
+            if (linePath.length > 1) {
+                const polyline = new kakao.maps.Polyline({
+                    path: linePath,
+                    strokeWeight: 5,
+                    strokeColor: '#f06f8c',
+                    strokeOpacity: 0.68,
+                    strokeStyle: 'shortdash'
+                });
+
+                polyline.setMap(this.map);
+                this.polylines.push(polyline);
+            }
+
             this.map.setBounds(bounds);
         },
         focusStage(idx, place) {
@@ -341,6 +357,24 @@ createApp({
             const lat = parseFloat(place.lattitude);
             const lng = parseFloat(place.longtitude);
             this.map.panTo(new kakao.maps.LatLng(lat, lng));
+        },
+        handleStageClick(place) {
+            if (this.dragMoved) {
+                this.dragMoved = false;
+                return;
+            }
+            this.openKakaoPlace(place);
+        },
+        openKakaoPlace(place) {
+            if (!place) return;
+            if (place.kakao_place_url) {
+                window.open(place.kakao_place_url, '_blank', 'noopener');
+                return;
+            }
+            const query = encodeURIComponent(`${place.name || ''} ${place.address || ''}`.trim());
+            if (query) {
+                window.open(`https://map.kakao.com/?q=${query}`, '_blank', 'noopener');
+            }
         },
         moveUp(idx) {
             if (idx === 0) return;
@@ -360,9 +394,66 @@ createApp({
             this.isModified = true;
             this.updateMap();
         },
+        reorderStage(fromIdx, toIdx) {
+            if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
+            if (fromIdx < 0 || toIdx < 0 || fromIdx >= this.sortedDetails.length || toIdx >= this.sortedDetails.length) return;
+            const [moved] = this.sortedDetails.splice(fromIdx, 1);
+            this.sortedDetails.splice(toIdx, 0, moved);
+            this.focusedIndex = toIdx;
+            this.isModified = true;
+            this.updateMap();
+        },
+        startStageDrag(idx, event) {
+            if (!this.canEditCourse) return;
+            this.draggedIndex = idx;
+            this.dragOverIndex = idx;
+            this.dragMoved = false;
+            if (event.dataTransfer) {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', String(idx));
+            }
+        },
+        overStageDrag(idx) {
+            if (this.draggedIndex === null) return;
+            this.dragOverIndex = idx;
+            if (idx !== this.draggedIndex) this.dragMoved = true;
+        },
+        dropStage(idx) {
+            this.reorderStage(this.draggedIndex, idx);
+            this.endStageDrag();
+        },
+        endStageDrag() {
+            this.draggedIndex = null;
+            this.dragOverIndex = null;
+            setTimeout(() => { this.dragMoved = false; }, 180);
+        },
+        startStageTouch(idx, event) {
+            if (!this.canEditCourse) return;
+            this.draggedIndex = idx;
+            this.dragOverIndex = idx;
+            this.dragMoved = false;
+            this.touchStartY = event.touches && event.touches.length ? event.touches[0].clientY : 0;
+        },
+        moveStageTouch(event) {
+            if (this.draggedIndex === null || !event.touches || !event.touches.length) return;
+            const touch = event.touches[0];
+            if (Math.abs(touch.clientY - this.touchStartY) > 8) this.dragMoved = true;
+            const target = document.elementFromPoint(touch.clientX, touch.clientY);
+            const card = target ? target.closest('.timeline-stage-card') : null;
+            if (!card) return;
+            const cards = Array.from(document.querySelectorAll('.timeline-stage-card'));
+            const idx = cards.indexOf(card);
+            if (idx >= 0) this.dragOverIndex = idx;
+        },
+        endStageTouch() {
+            if (this.draggedIndex !== null && this.dragOverIndex !== null) {
+                this.reorderStage(this.draggedIndex, this.dragOverIndex);
+            }
+            this.endStageDrag();
+        },
         deleteStage(idx) {
-            if (this.sortedDetails.length <= 2) {
-                alert("코스를 구성하기 위해 최소 2개의 장소가 필요합니다.");
+            if (this.sortedDetails.length <= 1) {
+                alert("코스에는 최소 1개의 장소가 필요합니다.");
                 return;
             }
             this.sortedDetails.splice(idx, 1);
@@ -379,7 +470,10 @@ createApp({
                     'Content-Type': 'application/json',
                     'X-CSRFToken': this.getCsrfToken()
                 },
-                body: JSON.stringify({ places: placesPayload })
+                body: JSON.stringify({
+                    places: placesPayload,
+                    is_public: this.isPublicCourse
+                })
             })
             .then(res => {
                 if (res.ok) return res.json();
@@ -388,6 +482,7 @@ createApp({
             .then(data => {
                 this.course = data.course;
                 this.sortedDetails = JSON.parse(JSON.stringify(data.course.details));
+                this.isPublicCourse = Boolean(data.course.is_public);
                 this.isModified = false;
                 this.updateMap();
                 alert("동선 변경사항이 성공적으로 저장되었습니다!");
@@ -399,6 +494,31 @@ createApp({
             .finally(() => {
                 this.saving = false;
             });
+        },
+        async cloneForEdit() {
+            if (!this.authenticated) {
+                this.showLoginModal = true;
+                return;
+            }
+            this.saving = true;
+            try {
+                const res = await fetch(`/api/courses/${this.courseId}/clone/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({})
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || "코스 복사에 실패했습니다.");
+                window.location.href = `/courses/${data.id}/?edit=1`;
+            } catch (err) {
+                alert(err.message);
+                console.error(err);
+            } finally {
+                this.saving = false;
+            }
         },
         submitReview() {
             if (!this.authenticated) {
@@ -447,6 +567,24 @@ createApp({
                 }
             }
             window.location.href = `/search/?region=${encodeURIComponent(this.course.llm_title.split(' ')[0])}&theme=${this.course.theme ? this.course.theme.name : 'default'}`;
+        },
+        goToPlaceSearchForAdd() {
+            if (this.isModified) {
+                if (!confirm("저장하지 않은 동선 변경사항이 있습니다. 장소를 추가하러 이동하시겠습니까?")) {
+                    return;
+                }
+            }
+            const firstPlace = this.sortedDetails[0] && this.sortedDetails[0].place;
+            const region = firstPlace && firstPlace.address
+                ? firstPlace.address.split(/\s+/).slice(0, 2).join(' ')
+                : (this.course.llm_title || '').split(' ')[0];
+            const params = new URLSearchParams({
+                course_id: this.courseId,
+                mode: 'add',
+                region: region || '',
+                theme: this.course.theme ? this.course.theme.name : 'default'
+            });
+            window.location.href = `/search/?${params.toString()}`;
         },
         getCsrfToken() {
             if (this.csrfToken) return this.csrfToken;

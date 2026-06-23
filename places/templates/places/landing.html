@@ -94,7 +94,7 @@
                         </svg>
                     </div>
                     <h3 class="block-title">지도 장소 탐색 및 찜</h3>
-                    <p class="block-desc">전체 지도 위에서 맛집과 명소를 직접 찾아보고, 찜한 목록을 토대로 초개인화 서비스를 즐겨보세요.</p>
+                    <p class="block-desc">전체 지도 위에서 맛집과 명소를 직접 찾아보고, 찜한 목록을 토대로 개인화 서비스를 즐겨보세요.</p>
                     <span class="block-action-label">탐색하기 &rarr;</span>
                 </div>
 
@@ -111,6 +111,48 @@
                 </div>
             </div>
         </div>
+
+        <section class="popular-strip-section">
+            <div class="popular-strip-header">
+                <div>
+                    <span class="header-tag">Public Courses</span>
+                    <h2>인기 코스 탐색</h2>
+                    <p>다른 사용자가 공개한 코스를 둘러보고, 마음에 드는 코스는 내 코스로 저장해 수정할 수 있어요.</p>
+                </div>
+            </div>
+            <div class="popular-strip"
+                 v-if="popularCourses.length"
+                 ref="popularStrip"
+                 @mousedown="startPopularDrag"
+                 @mousemove="movePopularDrag"
+                 @mouseup="endPopularDrag"
+                 @mouseleave="endPopularDrag"
+                 @touchstart.passive="startPopularDrag"
+                 @touchmove.passive="movePopularDrag"
+                 @touchend="endPopularDrag">
+                <article class="popular-course-card wide" v-for="c in popularCourses" :key="c.id" @click="viewCourse(c.id)">
+                    <div class="mini-map-preview">
+                        <span class="mini-map-region">[[ getCourseRegion(c) ]]</span>
+                        <svg class="mini-map-route" viewBox="0 0 100 100" preserveAspectRatio="none">
+                            <polyline :points="getMiniMapPolyline(c)" />
+                        </svg>
+                        <span class="mini-map-dot"
+                              v-for="(point, idx) in getMiniMapPoints(c)"
+                              :key="idx"
+                              :style="{ left: point.x + '%', top: point.y + '%' }">
+                            [[ idx + 1 ]]
+                        </span>
+                    </div>
+                    <div class="popular-title">[[ c.llm_title ]]</div>
+                    <p class="popular-desc">[[ c.llm_description ]]</p>
+                    <div class="popular-meta">
+                        <span>[[ c.details ? c.details.length : 0 ]]곳</span>
+                        <span>[[ c.creator_username || 'DearPlace' ]]</span>
+                    </div>
+                </article>
+            </div>
+            <div class="empty-popular-strip" v-else>아직 공개된 코스가 없습니다.</div>
+        </section>
 
         <!-- Modal 1: AI Course Generation -->
         <div class="modal-overlay" v-if="showAiModal" @click.self="showAiModal = false">

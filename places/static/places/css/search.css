@@ -284,6 +284,43 @@
     line-height: 1.45;
 }
 
+.course-action-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+}
+
+.course-action-buttons .btn {
+    justify-content: center;
+    text-align: center;
+    width: 100%;
+}
+
+.course-action-help {
+    margin: -0.25rem 0 0;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.35;
+}
+
+.search-public-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.8rem 0.95rem;
+    border-radius: var(--border-radius-md);
+    background: rgba(255, 255, 255, 0.56);
+    border: 1px solid rgba(232, 111, 134, 0.16);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.search-public-toggle input {
+    accent-color: var(--accent-color);
+}
+
 /* Pulse loader */
 .pulse-loader {
     display: flex;

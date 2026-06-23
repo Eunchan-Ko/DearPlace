@@ -16,6 +16,8 @@ createApp({
             sharesGroup: false,
 
             likedPlaces: [],
+            savedCourses: [],
+            activeTab: 'places',
 
             myFriends: [],
 
@@ -50,6 +52,7 @@ createApp({
             await this.fetchCurrentUser();
             await this.fetchProfile();
             if (this.canViewHearts) this.fetchLikedPlaces();
+            if (this.relationship.state === 'self') this.fetchSavedCourses();
             if (this.relationship.state === 'self') this.fetchFriends();
         },
         async fetchCurrentUser() {
@@ -78,6 +81,13 @@ createApp({
                 this.likedPlaces = await res.json();
             } catch (e) { console.error('좋아요 장소 조회 실패', e); }
         },
+        async fetchSavedCourses() {
+            try {
+                const res = await fetch('/api/courses/saved/');
+                if (!res.ok) return;
+                this.savedCourses = await res.json();
+            } catch (e) { console.error('저장 코스 조회 실패', e); }
+        },
         async fetchFriends() {
             try {
                 const res = await fetch('/api/friends/');
@@ -102,6 +112,7 @@ createApp({
         async refresh() {
             await this.fetchProfile();
             if (this.relationship.state === 'self') this.fetchFriends();
+            if (this.relationship.state === 'self') this.fetchSavedCourses();
             if (this.canViewHearts) this.fetchLikedPlaces();
             if (this.searchPerformed && this.searchQuery.trim()) this.searchUsers();
         },
@@ -139,6 +150,9 @@ createApp({
                 await this.refresh();
             } catch (e) { this.showToast(e.message); }
             finally { this.busy = false; }
+        },
+        openSavedCourse(courseId) {
+            window.location.href = `/courses/${courseId}/?edit=1`;
         }
     }
 }).mount('#app');

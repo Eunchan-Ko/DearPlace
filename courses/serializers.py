@@ -21,6 +21,7 @@ class ReviewSerializer(serializers.ModelSerializer):
 class CourseSerializer(serializers.ModelSerializer):
     details = CourseDetailSerializer(many=True, read_only=True)
     reviews = ReviewSerializer(many=True, read_only=True)
+    creator_username = serializers.CharField(source='creator.username', read_only=True)
 
     class Meta:
         model = Course

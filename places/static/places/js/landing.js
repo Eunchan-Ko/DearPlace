@@ -45,6 +45,12 @@ createApp({
             groupInvitations: [],
             inviteOpenGroupId: null,
             existingInviteSelected: [],
+            popularDrag: {
+                active: false,
+                moved: false,
+                startX: 0,
+                scrollLeft: 0
+            },
             
             showAiModal: false,
             showPopularModal: false
@@ -459,7 +465,76 @@ createApp({
             window.location.href = '/search/';
         },
         viewCourse(courseId) {
-            window.location.href = `/courses/${courseId}/`;
+            if (this.popularDrag.moved) return;
+            window.location.href = `/courses/${courseId}/?view=1`;
+        },
+        getCourseRegion(course) {
+            const firstAddress = course && course.details && course.details[0] && course.details[0].place
+                ? course.details[0].place.address
+                : '';
+            if (!firstAddress) return '코스 지도';
+            const parts = firstAddress.split(/\s+/).filter(Boolean);
+            return parts.slice(0, 2).join(' ') || parts[0] || '코스 지도';
+        },
+        getMiniMapPoints(course) {
+            const details = (course && course.details ? course.details : [])
+                .filter(d => d.place && d.place.lattitude != null && d.place.longtitude != null);
+            if (!details.length) {
+                return [
+                    { x: 22, y: 68 },
+                    { x: 52, y: 44 },
+                    { x: 78, y: 30 }
+                ];
+            }
+
+            const coords = details.map(d => ({
+                lat: parseFloat(d.place.lattitude),
+                lng: parseFloat(d.place.longtitude)
+            })).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+
+            if (!coords.length) return [{ x: 50, y: 50 }];
+            const minLat = Math.min(...coords.map(p => p.lat));
+            const maxLat = Math.max(...coords.map(p => p.lat));
+            const minLng = Math.min(...coords.map(p => p.lng));
+            const maxLng = Math.max(...coords.map(p => p.lng));
+            const latRange = maxLat - minLat || 0.01;
+            const lngRange = maxLng - minLng || 0.01;
+
+            return coords.map(p => ({
+                x: 16 + ((p.lng - minLng) / lngRange) * 68,
+                y: 78 - ((p.lat - minLat) / latRange) * 56
+            }));
+        },
+        getMiniMapPolyline(course) {
+            return this.getMiniMapPoints(course).map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+        },
+        getPointerX(event) {
+            return event.touches && event.touches.length ? event.touches[0].pageX : event.pageX;
+        },
+        startPopularDrag(event) {
+            const strip = this.$refs.popularStrip;
+            if (!strip) return;
+            this.popularDrag.active = true;
+            this.popularDrag.moved = false;
+            this.popularDrag.startX = this.getPointerX(event);
+            this.popularDrag.scrollLeft = strip.scrollLeft;
+            strip.classList.add('dragging');
+        },
+        movePopularDrag(event) {
+            const strip = this.$refs.popularStrip;
+            if (!strip || !this.popularDrag.active) return;
+            const delta = this.getPointerX(event) - this.popularDrag.startX;
+            if (Math.abs(delta) > 4) this.popularDrag.moved = true;
+            strip.scrollLeft = this.popularDrag.scrollLeft - delta;
+        },
+        endPopularDrag() {
+            const strip = this.$refs.popularStrip;
+            if (strip) strip.classList.remove('dragging');
+            if (!this.popularDrag.active) return;
+            this.popularDrag.active = false;
+            setTimeout(() => {
+                this.popularDrag.moved = false;
+            }, 0);
         },
         getCsrfToken() {
             if (this.csrfToken) return this.csrfToken;

@@ -12,10 +12,10 @@
 
     <link rel="stylesheet" href="{% static 'css/common.css' %}">
     <style>
-        .mypage-wrap { max-width: 900px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+        .mypage-wrap { width: min(1100px, 100%); max-width: 1100px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
         .mypage-back { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-secondary); text-decoration: none; font-size: 0.9rem; margin-bottom: 1.25rem; }
         .profile-card { display: flex; align-items: center; gap: 1.25rem; padding: 1.75rem; border-radius: 20px; background: white; box-shadow: 0 8px 30px rgba(0,0,0,0.06); }
-        .profile-avatar { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg,#FF748C,#FFA94D); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: white; flex-shrink: 0; }
+        .profile-avatar { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg,#f8f3f5,#e8eef0); border: 1px solid rgba(111,104,109,0.12); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #7b7479; flex-shrink: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
         .profile-name { font-size: 1.5rem; font-weight: 800; font-family: 'Outfit', sans-serif; }
         .profile-status { color: var(--text-secondary); margin-top: 0.25rem; }
         .profile-meta { display: flex; gap: 1rem; margin-top: 0.6rem; font-size: 0.85rem; color: var(--text-secondary); }
@@ -27,6 +27,12 @@
         .place-card h4 { font-weight: 700; margin-bottom: 0.3rem; }
         .place-card .addr { font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
         .place-card .rating { font-size: 0.85rem; color: #f59e0b; font-weight: 600; }
+        .profile-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+        .profile-tab { border: 1px solid rgba(0,0,0,0.08); background: rgba(255,255,255,0.72); border-radius: 999px; padding: 0.55rem 0.95rem; cursor: pointer; font-weight: 800; color: var(--text-secondary); }
+        .profile-tab.active { color: var(--accent-color); border-color: rgba(232,111,134,0.28); background: #fff; box-shadow: 0 4px 12px rgba(230,126,148,0.08); }
+        .course-card { cursor: pointer; }
+        .course-card .course-meta { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.65rem; }
+        .course-card .course-meta span { font-size: 0.74rem; font-weight: 800; color: var(--accent-color); background: rgba(255,230,234,0.42); border-radius: 999px; padding: 0.22rem 0.55rem; }
         .empty { color: var(--text-secondary); padding: 1.5rem; text-align: center; background: white; border-radius: 14px; }
         .conn-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1rem; background: white; border-radius: 12px; margin-bottom: 0.6rem; }
         .conn-row .uname { font-weight: 600; }
@@ -117,7 +123,14 @@
         </div>
 
         <!-- 좋아요한 장소 -->
-        <div class="section">
+        <div class="section" v-if="isOwner">
+            <div class="profile-tabs">
+                <button class="profile-tab" :class="{ active: activeTab === 'places' }" @click="activeTab = 'places'">좋아요 장소</button>
+                <button class="profile-tab" :class="{ active: activeTab === 'courses' }" @click="activeTab = 'courses'">내가 저장한 코스</button>
+            </div>
+        </div>
+
+        <div class="section" v-if="!isOwner || activeTab === 'places'">
             <div class="section-title">❤️ 좋아요한 장소</div>
             <div v-if="!canViewHearts" class="empty">같은 그룹에 함께 참여한 구성원만 좋아요한 장소를 볼 수 있습니다.</div>
             <div v-else-if="likedPlaces.length" class="place-grid">
@@ -129,6 +142,23 @@
                 </div>
             </div>
             <div v-else class="empty">아직 좋아요한 장소가 없습니다.</div>
+        </div>
+
+        <div class="section" v-if="isOwner && activeTab === 'courses'">
+            <div>
+                <div class="section-title">내가 저장한 코스</div>
+                <div v-if="savedCourses.length" class="place-grid">
+                    <div class="place-card course-card" v-for="c in savedCourses" :key="c.id" @click="openSavedCourse(c.id)">
+                        <h4>[[ c.llm_title ]]</h4>
+                        <div class="addr">[[ c.llm_description ]]</div>
+                        <div class="course-meta">
+                            <span>[[ c.details ? c.details.length : 0 ]]곳</span>
+                            <span>[[ c.is_public ? '공개' : '비공개' ]]</span>
+                        </div>
+                    </div>
+                </div>
+                <div v-else class="empty">아직 저장한 코스가 없습니다.</div>
+            </div>
         </div>
 
         <div class="toast" v-if="toast">[[ toast ]]</div>

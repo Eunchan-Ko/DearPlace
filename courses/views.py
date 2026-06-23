@@ -62,25 +62,93 @@ def get_course_detail(request, course_id):
     except Course.DoesNotExist:
         return Response({"error": "존재하지 않는 코스입니다."}, status=status.HTTP_404_NOT_FOUND)
     serializer = CourseSerializer(course)
-    return Response(serializer.data)
+    data = serializer.data
+    user = get_current_user(request)
+    data["can_edit"] = bool(user and course.creator_id == user.id)
+    data["is_saved"] = bool(user and course.saved_by.filter(id=user.id).exists())
+    return Response(data)
 
 
 # 2.5 Get Popular Courses API [NEW]
 @api_view(['GET'])
 def get_popular_courses(request):
-    courses = Course.objects.all().order_by('-id')[:6]
+    courses = Course.objects.filter(is_public=True).order_by('-id')[:12]
     serializer = CourseSerializer(courses, many=True)
     return Response(serializer.data)
+
+
+@api_view(['GET'])
+def get_saved_courses(request):
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+    courses = Course.objects.filter(saved_by=user).order_by('-created_at')
+    serializer = CourseSerializer(courses, many=True)
+    return Response(serializer.data)
+
+
+def clone_course_for_user(source_course, user):
+    title = source_course.llm_title
+    if not title.startswith('[내 저장] '):
+        title = f"[내 저장] {title}"
+    new_course = Course.objects.create(
+        creator=user,
+        group=None,
+        theme=source_course.theme,
+        llm_title=title,
+        llm_description=source_course.llm_description,
+        is_public=False,
+    )
+    prev_place = None
+    for idx, detail in enumerate(source_course.details.all(), start=1):
+        travel_time = 0
+        if prev_place:
+            travel_time, _ = get_route_distance_duration(prev_place, detail.place)
+        CourseDetail.objects.create(
+            course=new_course,
+            place=detail.place,
+            visit_order=idx,
+            travel_time_from_prev=travel_time
+        )
+        prev_place = detail.place
+    new_course.saved_by.add(user)
+    return new_course
+
+
+@api_view(['POST'])
+def clone_course(request, course_id):
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+    try:
+        source_course = Course.objects.get(id=course_id)
+    except Course.DoesNotExist:
+        return Response({"error": "코스를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+    can_copy = (
+        source_course.is_public
+        or source_course.creator_id == user.id
+        or source_course.saved_by.filter(id=user.id).exists()
+    )
+    if not can_copy:
+        return Response({"error": "이 코스를 저장할 권한이 없습니다."}, status=status.HTTP_403_FORBIDDEN)
+    new_course = clone_course_for_user(source_course, user)
+    return Response(CourseSerializer(new_course).data, status=status.HTTP_201_CREATED)
 
 
 # 3. Update Course Steps and Recalculate Route API
 @api_view(['POST'])
 def update_course(request, course_id):
+    user = get_current_user(request)
     try:
         course = Course.objects.get(id=course_id)
     except Course.DoesNotExist:
         return Response({"error": "존재하지 않는 코스입니다."}, status=status.HTTP_404_NOT_FOUND)
-        
+    if course.creator_id and (not user or course.creator_id != user.id):
+        return Response({"error": "이 코스를 수정할 권한이 없습니다."}, status=status.HTTP_403_FORBIDDEN)
+
+    if user and not course.creator_id:
+        course.creator = user
+
     places_ids = request.data.get('places', []) # list of place ids in new order
     if not isinstance(places_ids, list):
         return Response({"error": "places는 장소 ID 목록이어야 합니다."}, status=status.HTTP_400_BAD_REQUEST)
@@ -91,10 +159,17 @@ def update_course(request, course_id):
     # Rebuild details and recalculate route durations
     prev_place = None
     
-    for idx, place_id in enumerate(places_ids):
-        try:
-            place = Place.objects.get(id=place_id)
-        except Place.DoesNotExist:
+    for idx, place_item in enumerate(places_ids):
+        place = None
+        if isinstance(place_item, dict):
+            place = get_or_create_place_from_client_data(place_item)
+        else:
+            try:
+                place = Place.objects.get(id=place_item)
+            except (Place.DoesNotExist, ValueError, TypeError):
+                place = None
+
+        if not place:
             continue
             
         travel_time = 0
@@ -109,6 +184,12 @@ def update_course(request, course_id):
         )
         prev_place = place
         
+    if 'is_public' in request.data:
+        course.is_public = bool(request.data.get('is_public'))
+    course.save()
+    if user:
+        course.saved_by.add(user)
+
     # Refresh course details serializer
     serializer = CourseSerializer(course)
     return Response({
@@ -210,12 +291,53 @@ def call_ai_for_course(region, categories, places_data, user=None, group=None):
             print(f"Failed to save LLM Log: {log_err}")
 
 # 3. 메인 API 함수
+def get_or_create_place_from_client_data(place_data):
+    if not isinstance(place_data, dict):
+        return None
+
+    place_id = place_data.get('id')
+    if place_id and not str(place_id).startswith('kakao_'):
+        try:
+            return Place.objects.get(id=place_id)
+        except (Place.DoesNotExist, ValueError, TypeError):
+            pass
+
+    name = (place_data.get('name') or '').strip()
+    address = (place_data.get('address') or '').strip()
+    if not name or not address:
+        return None
+
+    place, _ = Place.objects.get_or_create(
+        name=name,
+        address=address,
+        defaults={
+            'category': (place_data.get('category') or '')[:50],
+            'lattitude': place_data.get('lattitude'),
+            'longtitude': place_data.get('longtitude'),
+            'kakao_place_url': place_data.get('url') or place_data.get('kakao_place_url') or '',
+        }
+    )
+    return place
+
+
 @api_view(['POST'])
 def generate_course_personalized(request):
     user = get_current_user(request)
     region = request.data.get('region')
     categories = request.data.get('categories', ['명소', '카페', '맛집'])
     group_id = request.data.get('group_id')
+    selected_place_payloads = request.data.get('liked_places') or []
+    selected_places = []
+
+    if isinstance(selected_place_payloads, list):
+        for place_data in selected_place_payloads:
+            place = get_or_create_place_from_client_data(place_data)
+            if place and place.id not in [p.id for p in selected_places]:
+                selected_places.append(place)
+
+    if not region and selected_places:
+        address_parts = (selected_places[0].address or '').split()
+        region = ' '.join(address_parts[:2]) if address_parts else selected_places[0].name
 
     if not region:
         return Response({"error": "지역 정보가 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
@@ -228,7 +350,9 @@ def generate_course_personalized(request):
         except (Group.DoesNotExist, ValueError, TypeError):
             pass
 
-    if group:
+    if selected_places:
+        candidate_places = Place.objects.filter(id__in=[place.id for place in selected_places])
+    elif group:
         member_user_ids = group.members.values_list('user_id', flat=True)
         candidate_places = Place.objects.filter(
             hearts__user_id__in=member_user_ids,
@@ -261,10 +385,14 @@ def generate_course_personalized(request):
 
     # DB 저장 로직
     course = Course.objects.create(
+        creator=user,
         group=group,
         llm_title=ai_result['course_title'],
-        llm_description=ai_result['course_description']
+        llm_description=ai_result['course_description'],
+        is_public=bool(request.data.get('is_public', False))
     )
+    if user:
+        course.saved_by.add(user)
     
     course_list = []
     prev_place = None
@@ -417,12 +545,17 @@ def generate_course(request):
         })
         
     theme_obj = Theme.objects.filter(name__icontains=theme).first() if theme else None
+    user = get_current_user(request)
     course_instance = Course.objects.create(
+        creator=user,
         group=None,
         theme=theme_obj,
         llm_title=f"{region} 일반 추천 코스",
-        llm_description="일반적으로 추천하는 코스입니다."
+        llm_description="일반적으로 추천하는 코스입니다.",
+        is_public=bool(request.data.get('is_public', False))
     )
+    if user:
+        course_instance.saved_by.add(user)
     
     for c_step in course_list:
         CourseDetail.objects.create(

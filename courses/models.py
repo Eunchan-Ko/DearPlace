@@ -2,10 +2,13 @@ from django.db import models
 from django.conf import settings
 
 class Course(models.Model):
+    creator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_courses')
+    saved_by = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name='saved_courses')
     group = models.ForeignKey('groups.Group', on_delete=models.SET_NULL, null=True, blank=True, related_name='courses')
     theme = models.ForeignKey('places.Theme', on_delete=models.SET_NULL, null=True, blank=True, related_name='courses')
     llm_title = models.CharField(max_length=200)
     llm_description = models.TextField(blank=True)
+    is_public = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

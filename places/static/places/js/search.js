@@ -168,6 +168,13 @@ createApp({
                 return { height: `${this.bottomSheetHeight}px` };
             }
             return {};
+        },
+        canShowCourseActions() {
+            return Boolean(this.region) || this.pinnedPlaces.length > 0;
+        },
+        canGenerateCourse() {
+            if (this.courseIdForAdd) return this.pinnedPlaces.length > 0;
+            return Boolean(this.region) || this.pinnedPlaces.length > 0;
         }
     },
     data() {
@@ -177,7 +184,7 @@ createApp({
             csrfToken: '',
             showSignupModal: false,
             signupUsername: '', signupPassword: '', signupPasswordConfirm: '', signupEmail: '', signupStatus: '', signupError: '',
-            region: '', theme: 'default', searchQuery: '', searching: false, activeTab: 'results',
+            region: '', theme: 'default', courseIdForAdd: null, searchQuery: '', searching: false, activeTab: 'results',
             searchResults: [], heartedPlaces: [], focusedPlace: null, pinnedPlaces: [],
             groupPlaces: [], showGroupPlaces: true,
             categories: ['음식점', '카페', '요리주점', '전시', '액티비티'], searchCategory: '', showReSearchBtn: false,
@@ -189,6 +196,7 @@ createApp({
         const urlParams = new URLSearchParams(window.location.search);
         this.region = urlParams.get('region') || '';
         this.theme = urlParams.get('theme') || 'default';
+        this.courseIdForAdd = urlParams.get('course_id');
         this.searchQuery = this.region ? `${this.region} 맛집` : '';
         this.handleSocialLoginError(urlParams);
         
@@ -365,6 +373,19 @@ createApp({
             const nextUrl = encodeURIComponent(window.location.pathname + window.location.search);
             window.location.href = `/api/users/social-login/${provider}/?next=${nextUrl}`;
         },
+        goBack() {
+            if (window.history.length > 1) {
+                window.history.back();
+                return;
+            }
+            window.location.href = '/';
+        },
+        inferRegionFromPinnedPlaces() {
+            const firstPlace = this.pinnedPlaces.find(p => p.address);
+            if (!firstPlace) return '';
+            const tokens = firstPlace.address.trim().split(/\s+/).filter(Boolean);
+            return tokens.slice(0, 2).join(' ') || tokens[0] || '';
+        },
         async socialSignup(provider) {
             if (this.authenticated) return;
             this.socialLogin(provider);
@@ -434,7 +455,7 @@ createApp({
         },
         searchByCategory(cat) {
             this.searchCategory = cat;
-            this.searchQuery = cat;
+            this.searchQuery = this.region ? `${this.region} ${cat}` : cat;
             this.searchInCurrentBounds();
         },
         searchInCurrentBounds() {
@@ -723,10 +744,21 @@ createApp({
             }
         },
         async generateCourse() {
-            if (!this.region) return;
+            if (this.courseIdForAdd) {
+                await this.addPinnedPlacesToCourse();
+                return;
+            }
+            const selectedRegion = this.region || this.inferRegionFromPinnedPlaces();
+            if (!selectedRegion && this.pinnedPlaces.length === 0) {
+                alert("코스로 만들 장소를 먼저 선택해주세요.");
+                return;
+            }
             this.generating = true;
             
-            const requestBody = { region: this.region, theme: this.theme };
+            const requestBody = {
+                region: selectedRegion,
+                theme: this.theme
+            };
             if (this.pinnedPlaces.length > 0) requestBody.liked_places = this.pinnedPlaces;
             
             try {
@@ -734,6 +766,47 @@ createApp({
                 window.location.href = `/courses/${data.course_id}/`;
             } catch(e) {
                 alert("코스 생성에 실패했습니다.");
+                console.error(e);
+            } finally {
+                this.generating = false;
+            }
+        },
+        async addPinnedPlacesToCourse() {
+            if (this.pinnedPlaces.length === 0) {
+                alert("추가할 장소를 먼저 선택해주세요.");
+                return;
+            }
+
+            this.generating = true;
+            try {
+                const courseRes = await fetch(`/api/courses/${this.courseIdForAdd}/`);
+                if (!courseRes.ok) throw new Error("코스 정보를 불러오지 못했습니다.");
+                const courseData = await courseRes.json();
+                const existingPlaces = (courseData.details || []).map(d => d.place);
+                const mergedPlaces = [...existingPlaces];
+
+                this.pinnedPlaces.forEach(place => {
+                    const exists = mergedPlaces.some(existing => {
+                        if (existing.id && place.id && !String(place.id).startsWith('kakao_')) {
+                            return existing.id === place.id;
+                        }
+                        return existing.name === place.name && existing.address === place.address;
+                    });
+                    if (!exists) mergedPlaces.push(place);
+                });
+
+                const updateRes = await fetch(`/api/courses/${this.courseIdForAdd}/update/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({ places: mergedPlaces })
+                });
+                if (!updateRes.ok) throw new Error("장소 추가에 실패했습니다.");
+                window.location.href = `/courses/${this.courseIdForAdd}/`;
+            } catch (e) {
+                alert("장소 추가에 실패했습니다.");
                 console.error(e);
             } finally {
                 this.generating = false;

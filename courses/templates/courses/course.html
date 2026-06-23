@@ -85,16 +85,26 @@
                             <div class="step-indicator-bubble">
                                 <span>[[ idx + 1 ]]</span>
                             </div>
-                            <div class="timeline-stage-card" :class="{ focused: focusedIndex === idx }" @click="focusStage(idx, detail.place)">
+                            <div class="timeline-stage-card"
+                                 :class="{ focused: focusedIndex === idx, dragging: draggedIndex === idx, dragOver: dragOverIndex === idx }"
+                                 :draggable="canEditCourse"
+                                 @dragstart="startStageDrag(idx, $event)"
+                                 @dragover.prevent="overStageDrag(idx)"
+                                 @drop.prevent="dropStage(idx)"
+                                 @dragend="endStageDrag"
+                                 @touchstart="startStageTouch(idx, $event)"
+                                 @touchmove="moveStageTouch($event)"
+                                 @touchend="endStageTouch"
+                                 @click="handleStageClick(detail.place)">
                                 <span class="stage-category">[[ detail.place.category ]]</span>
                                 <h4 class="stage-title">[[ detail.place.name ]]</h4>
                                 <p class="stage-address">[[ detail.place.address ]]</p>
                                 
                                 <!-- Edit Actions overlay -->
-                                <div class="stage-edit-actions">
+                                <div class="stage-edit-actions" v-if="canEditCourse">
                                     <button class="btn-stage-action" title="위로" v-if="idx > 0" @click.stop="moveUp(idx)">▲</button>
                                     <button class="btn-stage-action" title="아래로" v-if="idx < sortedDetails.length - 1" @click.stop="moveDown(idx)">▼</button>
-                                    <button class="btn-stage-action delete" title="삭제" v-if="sortedDetails.length > 2" @click.stop="deleteStage(idx)">❌</button>
+                                    <button class="btn-stage-action delete" title="삭제" :disabled="sortedDetails.length <= 1" @click.stop="deleteStage(idx)">❌</button>
                                 </div>
                             </div>
                         </div>
@@ -102,11 +112,37 @@
                     </div>
                 </div>
 
+                <div class="timeline-item-row timeline-add-row" v-if="canEditCourse">
+                    <div class="step-indicator-bubble add-place-bubble">
+                        <span>＋</span>
+                    </div>
+                    <button type="button" class="timeline-add-card" @click="goToPlaceSearchForAdd">
+                        <span class="timeline-add-icon">＋</span>
+                        <span>장소 추가하기</span>
+                    </button>
+                </div>
+
                 <!-- Bottom editor button bar -->
-                <div class="editor-buttons-row">
+                <div class="editor-buttons-row" v-if="canEditCourse">
                     <button class="btn btn-secondary" @click="goBack">◀ 돌아가기</button>
-                    <button class="btn btn-primary" :disabled="!isModified || saving" @click="saveCourseEdits">
+                    <button class="btn btn-primary" :disabled="saving || sortedDetails.length === 0" @click="saveCourseEdits">
                         <span v-if="!saving">💾 동선 저장</span>
+                        <span v-else class="spinner" style="width: 1rem; height: 1rem; border-width: 2px;"></span>
+                    </button>
+                </div>
+
+                <label class="course-public-check" v-if="canEditCourse">
+                    <input type="checkbox" v-model="isPublicCourse">
+                    <span>
+                        <strong>인기 코스에 공개</strong>
+                        <small>체크하면 저장 후 다른 사용자에게 보여집니다.</small>
+                    </span>
+                </label>
+
+                <div class="viewer-buttons-row" v-else>
+                    <button class="btn btn-secondary" @click="goBack">돌아가기</button>
+                    <button class="btn btn-primary" @click="cloneForEdit" :disabled="saving">
+                        <span v-if="!saving">이 코스 수정하기</span>
                         <span v-else class="spinner" style="width: 1rem; height: 1rem; border-width: 2px;"></span>
                     </button>
                 </div>
