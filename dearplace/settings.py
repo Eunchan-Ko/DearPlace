@@ -22,6 +22,9 @@ load_dotenv(BASE_DIR / '.env')
 
 KAKAO_JS_KEY = os.getenv('KAKAO_JS_KEY') or os.getenv('KAKAO-js-key')
 KAKAO_REST_API_KEY = os.getenv('KAKAO_REST_API_KEY') or os.getenv('KAKAO-restAPI-key')
+# 카카오 로컬(키워드 검색) API 전용 키. 로그인용 KAKAO_REST_API_KEY와 앱이 다를 수 있어
+# (로컬/지도 서비스가 활성화된 앱의 REST 키) 별도로 둔다. 미설정 시 KAKAO-restAPI-key → REST 키 순으로 폴백.
+KAKAO_LOCAL_API_KEY = os.getenv('KAKAO_LOCAL_API_KEY') or os.getenv('KAKAO-restAPI-key') or os.getenv('KAKAO_REST_API_KEY')
 KAKAO_CLIENT_SECRET = os.getenv('KAKAO_CLIENT_SECRET', '')
 KAKAO_REDIRECT_URI = os.getenv('KAKAO_REDIRECT_URI', '')
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
