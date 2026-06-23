@@ -523,6 +523,10 @@ def generate_course_personalized(request):
         candidates_by_id[place.id] = place
         candidate_slots.setdefault(place.id, set()).add(label)
 
+    # 지도에서 사용자가 직접 선택한 장소는 최우선 후보로 유지한다.
+    for place in selected_places:
+        add_candidate(place, required_slots[0])
+
     # 1) 카카오 키워드 검색으로 실제 장소 확보 (배달/포장 전문 업소는 제외).
     #    동일 검색어(예: 여러 식사 → '맛집')는 한 번만 호출하고 결과를 해당 슬롯들에 공유한다.
     query_to_slots = {}
@@ -622,7 +626,15 @@ def generate_course_personalized(request):
         title = f"{region} 맞춤 코스"
         description = f"{region}에서 {people_type or '함께'} 즐기는 추천 코스입니다."
 
-    course = Course.objects.create(group=group, llm_title=title, llm_description=description)
+    course = Course.objects.create(
+        creator=user,
+        group=group,
+        llm_title=title,
+        llm_description=description,
+        is_public=bool(request.data.get('is_public', False))
+    )
+    if user:
+        course.saved_by.add(user)
 
     course_list = []
     prev_place = None
