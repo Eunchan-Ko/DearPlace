@@ -25,7 +25,10 @@ from places.utils import (
     get_personalized_description,
     get_custom_step_description,
     search_tmap_keyword,
-    get_or_create_place_obj_from_poi
+    get_or_create_place_obj_from_poi,
+    search_kakao_keyword,
+    get_or_create_place_from_kakao,
+    trigger_rescrape_async,
 )
 
 load_dotenv()
@@ -214,10 +217,150 @@ def get_travel_time_seconds(origin, destination):
     except:
         return 99999 # 에러 시 큰 값 반환
 
+# ── 코스 생성 설정/헬퍼 ──────────────────────────────────────────────
+# 도보 20분(약 1.3km) 이내를 "가까운 장소"로 본다.
+WALK_LIMIT_MIN = 20
+
+# 평점 필터: 이미 조회된 평점이 이 값 미만이면 후보에서 제외한다.
+# (rating_avg=None은 '미조회'이므로 필터하지 않고, 생성 후 rescrape를 비동기로 돌려 채운다)
+MIN_RATING = 3.5
+
+# 식사 슬롯: 카카오 검색어와 하루 중 시간(정렬용)을 정의한다.
+# 검색어에 '아침/점심/저녁' 같은 시간 단어를 넣으면 그 단어가 상호명(예: "아침점심저녁")에
+# 매칭돼 엉뚱한 지역 식당이 끌려오므로, 식사는 일반 '맛집'으로 검색하고 시간은 정렬에만 쓴다.
+MEAL_DEFS = {
+    '아침':  {'term': '맛집',     'hour': 8},
+    '브런치': {'term': '브런치',   'hour': 11},
+    '점심':  {'term': '맛집',     'hour': 12.5},
+    '저녁':  {'term': '맛집',     'hour': 18.5},
+    '야식':  {'term': '맛집',     'hour': 22},
+}
+
+# 비-식사 카테고리의 기본 시간대(정렬용). 목록에 없으면 DEFAULT를 쓴다.
+CATEGORY_DAYPART = {
+    '액티비티': 13.5, '명소': 14, '공원': 14, '산책': 14, '전시': 14.5,
+    '카페': 15, '디저트': 15.5, '쇼핑': 16, '문화생활': 16.5,
+    '전망': 20, '바/술집': 21,
+}
+DEFAULT_DAYPART = 14.5
+
+# 코스에 부적합한 '배달/포장 전문' 등 방문 불가 업소를 거르는 키워드.
+# (이름/카테고리 문자열에 포함되면 후보에서 제외 → LLM에도 전달되지 않음)
+NON_VISITABLE_KEYWORDS = (
+    '배달전문', '배달 전문', '배달만', '포장전문', '포장 전문',
+    '공유주방', '고스트키친', '딜리버리', '배민', '요기요', '배달대행',
+)
+
+
+def _text_is_visitable(text):
+    text = text or ''
+    return not any(kw in text for kw in NON_VISITABLE_KEYWORDS)
+
+
+def _doc_is_visitable(doc):
+    """카카오 document가 방문 가능한 장소인지(배달/포장 전문이 아닌지) 판단."""
+    return _text_is_visitable(f"{doc.get('place_name', '')} {doc.get('category_name', '')}")
+
+
+def _has_coords(p):
+    return p is not None and p.lattitude is not None and p.longtitude is not None
+
+
+def _walk_minutes(p1, p2):
+    """좌표가 모두 있을 때만 도보 시간(분)을 계산. 없으면 None(=알 수 없음)."""
+    if not (_has_coords(p1) and _has_coords(p2)):
+        return None
+    try:
+        duration, _ = get_route_distance_duration(p1, p2)
+        return duration
+    except Exception:
+        return None
+
+
+def _route_or_default(p1, p2):
+    if _has_coords(p1) and _has_coords(p2):
+        try:
+            return get_route_distance_duration(p1, p2)
+        except Exception:
+            return 0, 0
+    return 0, 0
+
+
+def _slot_score(labels):
+    """장소가 채우는 슬롯들 중 가장 이른 시간대를 정렬 키로 사용."""
+    scores = []
+    for label in labels:
+        if label in MEAL_DEFS:
+            scores.append(MEAL_DEFS[label]['hour'])
+        elif label in CATEGORY_DAYPART:
+            scores.append(CATEGORY_DAYPART[label])
+    return min(scores) if scores else DEFAULT_DAYPART
+
+
+def _build_course_places(pref_ids, candidates_by_id, candidate_slots, required_slots):
+    """
+    LLM이 제안한 순서(pref_ids, 이미 유효성 검증됨)를 우선 사용하되,
+    요청된 모든 슬롯이 빠짐없이 채워지도록 후보에서 보강한다.
+    연속 장소는 가능하면 도보 20분 이내로 유지한다.
+    반환: 시간대 순으로 정렬된 Place 리스트. (절대 후보 밖의 장소를 만들지 않음)
+    """
+    chosen = []
+    chosen_ids = set()
+    covered = set()
+
+    def can_walk(prev, p):
+        if prev is None:
+            return True
+        m = _walk_minutes(prev, p)
+        return m is None or m <= WALK_LIMIT_MIN
+
+    # 1) LLM 선호 순서로 시드
+    for pid in pref_ids:
+        p = candidates_by_id.get(pid)
+        if not p or pid in chosen_ids:
+            continue
+        prev = chosen[-1] if chosen else None
+        if can_walk(prev, p):
+            chosen.append(p)
+            chosen_ids.add(pid)
+            covered |= candidate_slots.get(pid, set())
+
+    # 2) 누락된 슬롯 보강 (직전 장소에서 도보로 가까운 후보 우선)
+    for slot in required_slots:
+        if slot in covered:
+            continue
+        cands = [candidates_by_id[i] for i, labels in candidate_slots.items()
+                 if slot in labels and i not in chosen_ids]
+        if not cands:
+            continue
+        prev = chosen[-1] if chosen else None
+        reachable = [c for c in cands if can_walk(prev, c)]
+        pool = reachable or cands
+        # 도보 거리 우선, 같으면 평점 높은 순으로 보강 후보를 고른다.
+        pool.sort(key=lambda c: (
+            (_walk_minutes(prev, c) if (prev is not None and _walk_minutes(prev, c) is not None) else 0),
+            -(c.rating_avg or 0),
+        ))
+        pick = pool[0]
+        chosen.append(pick)
+        chosen_ids.add(pick.id)
+        covered |= candidate_slots.get(pick.id, set())
+
+    # 3) 그래도 비어있으면 아무 후보라도 하나
+    if not chosen:
+        any_p = next(iter(candidates_by_id.values()), None)
+        if any_p:
+            chosen.append(any_p)
+
+    # 4) 하루 시간 흐름대로 정렬
+    chosen.sort(key=lambda p: _slot_score(candidate_slots.get(p.id, set())))
+    return chosen
+
+
 # 2. AI 호출 함수 (GPT-4o-mini)
-def call_ai_for_course(region, categories, places_data, user=None, group=None):
+def call_ai_for_course(region, required_slots, places_data, people_type='', meeting_time='', user=None, group=None):
     from .models import LLMLog
-    
+
     gms_key = getattr(settings, 'GMS_API_KEY', '')
     gms_url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
 
@@ -225,34 +368,40 @@ def call_ai_for_course(region, categories, places_data, user=None, group=None):
         "Authorization": f"Bearer {gms_key}",
         "Accept": "application/json",
     }
-    # client = OpenAI(api_key=settings.GMS_API_KEY)
+
     prompt = f"""
-    당신은 전문 코스 플래너입니다.
-    지역: {region}
-    카테고리 구성: {', '.join(categories)}
-    
-    [가용 장소 리스트]
-    {json.dumps(places_data, ensure_ascii=False)}
-    
-    위 장소들을 사용하여 {', '.join(categories)} 순서로 3단계 코스를 구성하세요.
-    - 각 장소 간 도보 이동 시간은 30분(1800초) 이내여야 합니다.
-    - 가장 효율적인 동선을 짜주세요.
-    
-    응답은 아래 JSON 형식으로만 반환하세요:
-    {{
-        "course_title": "코스 이름",
-        "course_description": "코스 설명",
-        "steps": [
-            {{"place_id": 1, "reason": "추천 이유"}},
-            {{"place_id": 2, "reason": "추천 이유"}},
-            {{"place_id": 3, "reason": "추천 이유"}}
-        ]
-    }}
-    """
+당신은 전문 코스 플래너입니다.
+지역: {region}
+만남 시간: {meeting_time or '미정'}
+동행: {people_type or '미정'}
+포함해야 할 구성요소: {', '.join(required_slots)}
+
+[선택 가능한 장소 목록] — 아래 목록의 place_id 중에서만 선택하세요.
+{json.dumps(places_data, ensure_ascii=False)}
+
+규칙:
+- 반드시 위 목록에 존재하는 place_id만 사용하세요. 목록에 없는 id는 절대 생성하지 마세요.
+- 각 구성요소(식사/카테고리)를 최소 한 곳 이상 포함하세요.
+- 배달/포장 전문점 등 직접 방문해 머물 수 없는 장소는 제외하세요.
+- rating(평점) 값이 있으면 가능한 한 평점이 높은 장소를 우선 선택하세요.
+- 연속한 장소는 서로 도보 20분(약 1.3km) 이내가 되도록 가까운 장소끼리 묶으세요.
+- 만남 시간과 식사 시간대를 고려해 자연스러운 시간 순서로 배치하세요.
+- 장소 개수는 구성요소 수에 맞춰 구성하세요.
+- 동행({people_type or '함께'})에 어울리는 톤으로 제목과 설명을 작성하세요.
+
+응답은 아래 JSON 형식으로만 반환하세요:
+{{
+    "course_title": "코스 이름",
+    "course_description": "코스 설명",
+    "steps": [
+        {{"place_id": 0, "reason": "추천 이유"}}
+    ]
+}}
+"""
     params = {
-        "model":"gpt-4o-mini",
-        "messages":[{"role": "system", "content": "너는 장소 추천 전문가야."},
-                  {"role": "user", "content": prompt}],
+        "model": "gpt-4o-mini",
+        "messages": [{"role": "system", "content": "너는 장소 추천 전문가야."},
+                     {"role": "user", "content": prompt}],
         "response_format": {"type": "json_object"}
     }
 
@@ -260,11 +409,11 @@ def call_ai_for_course(region, categories, places_data, user=None, group=None):
     success = False
     error_message = None
 
-    try:    
+    try:
         response = requests.post(f"{gms_url}/chat/completions", headers=headers, json=params)
         response_text = response.text
         response.raise_for_status()
-        
+
         result_json = response.json()
         result_content = result_json['choices'][0]['message']['content']
         parsed_result = json.loads(result_content)
@@ -280,7 +429,7 @@ def call_ai_for_course(region, categories, places_data, user=None, group=None):
                 user=user,
                 group=group,
                 region=region,
-                categories=categories,
+                categories=required_slots,
                 places_data=places_data,
                 prompt=prompt,
                 response_text=response_text,
@@ -289,6 +438,7 @@ def call_ai_for_course(region, categories, places_data, user=None, group=None):
             )
         except Exception as log_err:
             print(f"Failed to save LLM Log: {log_err}")
+
 
 # 3. 메인 API 함수
 def get_or_create_place_from_client_data(place_data):
@@ -323,8 +473,11 @@ def get_or_create_place_from_client_data(place_data):
 @api_view(['POST'])
 def generate_course_personalized(request):
     user = get_current_user(request)
-    region = request.data.get('region')
-    categories = request.data.get('categories', ['명소', '카페', '맛집'])
+    region = (request.data.get('region') or '').strip()
+    categories = request.data.get('categories') or []
+    meals = request.data.get('meals') or []
+    people_type = request.data.get('people_type', '') or ''
+    meeting_time = request.data.get('meeting_time', '') or ''
     group_id = request.data.get('group_id')
     selected_place_payloads = request.data.get('liked_places') or []
     selected_places = []
@@ -342,88 +495,164 @@ def generate_course_personalized(request):
     if not region:
         return Response({"error": "지역 정보가 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
 
-    # 그룹 정보 조회 및 멤버들의 좋아요 수집
+    # 요청된 구성요소(슬롯): 식사(시간 순) + 카테고리(사용자 순), 중복 제거
+    required_slots = []
+    for m in meals:
+        if m in MEAL_DEFS and m not in required_slots:
+            required_slots.append(m)
+    for c in categories:
+        if c and c not in required_slots:
+            required_slots.append(c)
+    if not required_slots:
+        required_slots = ['맛집', '카페', '명소']
+
+    # 그룹 정보 조회
     group = None
     if group_id:
         try:
             group = Group.objects.get(id=group_id)
         except (Group.DoesNotExist, ValueError, TypeError):
-            pass
+            group = None
 
-    if selected_places:
-        candidate_places = Place.objects.filter(id__in=[place.id for place in selected_places])
-    elif group:
-        member_user_ids = group.members.values_list('user_id', flat=True)
-        candidate_places = Place.objects.filter(
-            hearts__user_id__in=member_user_ids,
-            address__icontains=region
-        ).distinct()
+    candidates_by_id = {}      # id -> Place
+    candidate_slots = {}       # id -> set(슬롯 라벨)
+
+    def add_candidate(place, label):
+        if not place:
+            return
+        candidates_by_id[place.id] = place
+        candidate_slots.setdefault(place.id, set()).add(label)
+
+    # 지도에서 사용자가 직접 선택한 장소는 최우선 후보로 유지한다.
+    for place in selected_places:
+        add_candidate(place, required_slots[0])
+
+    # 1) 카카오 키워드 검색으로 실제 장소 확보 (배달/포장 전문 업소는 제외).
+    #    동일 검색어(예: 여러 식사 → '맛집')는 한 번만 호출하고 결과를 해당 슬롯들에 공유한다.
+    query_to_slots = {}
+    for slot in required_slots:
+        term = MEAL_DEFS[slot]['term'] if slot in MEAL_DEFS else slot
+        query_to_slots.setdefault(f"{region} {term}", []).append(slot)
+
+    for query, slots in query_to_slots.items():
+        for doc in search_kakao_keyword(query, size=15):
+            if not _doc_is_visitable(doc):
+                continue
+            place = get_or_create_place_from_kakao(doc)
+            for slot in slots:
+                add_candidate(place, slot)
+
+    # 2) DB에 있는 장소(그룹/사용자 좋아요, 지역 일치)를 후보로 병합
+    db_qs = None
+    if group:
+        member_ids = group.members.values_list('user_id', flat=True)
+        db_qs = Place.objects.filter(hearts__user_id__in=member_ids, address__icontains=region).distinct()
     elif user:
-        # Fallback if no group context: use current user's hearts or search by address
-        candidate_places = Place.objects.filter(
-            hearts__user_id=user.id,
-            address__icontains=region
-        ).distinct()
-        if not candidate_places.exists():
-            candidate_places = Place.objects.filter(address__icontains=region)
-    else:
-        candidate_places = Place.objects.filter(address__icontains=region)
+        db_qs = Place.objects.filter(hearts__user_id=user.id, address__icontains=region).distinct()
+    if db_qs is not None:
+        for place in db_qs[:20]:
+            if not _text_is_visitable(f"{place.name} {place.category}"):
+                continue
+            matched = [s for s in required_slots if s not in MEAL_DEFS and s in (place.category or '')]
+            add_candidate(place, matched[0] if matched else required_slots[0])
 
-    # AI 전달용 데이터 직렬화
-    places_data = [
-        {"id": p.id, "name": p.name, "category": p.category, "address": p.address}
-        for p in candidate_places
-    ]
-    # AI를 통해 코스 생성
+    # 2.5) 평점 필터: 이미 조회된 평점이 MIN_RATING 미만이면 제외 (미조회 None은 유지)
+    for pid in list(candidates_by_id.keys()):
+        rating = candidates_by_id[pid].rating_avg
+        if rating is not None and rating < MIN_RATING:
+            candidates_by_id.pop(pid)
+            candidate_slots.pop(pid, None)
+
+    # 3) 후보가 하나도 없으면 LLM을 호출하지 않는다 (place_id 환각 원천 차단)
+    if not candidates_by_id:
+        return Response(
+            {"error": "해당 지역/카테고리의 장소를 찾지 못했어요. 다른 지역이나 카테고리로 다시 시도해 주세요."},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    # 미조회 평점이 있으면 rescrape_ratings.py를 비동기로 1회 실행해 다음 생성부터 평점 필터가 작동하게 한다.
+    if any(p.rating_avg is None for p in candidates_by_id.values()):
+        trigger_rescrape_async()
+
+    # 4) LLM 전달용 데이터(좌표 포함)
+    places_data = []
+    for pid, p in candidates_by_id.items():
+        places_data.append({
+            "id": pid,
+            "name": p.name,
+            "category": p.category,
+            "address": p.address,
+            "lat": float(p.lattitude) if p.lattitude is not None else None,
+            "lng": float(p.longtitude) if p.longtitude is not None else None,
+            "rating": p.rating_avg,
+            "slots": sorted(candidate_slots.get(pid, [])),
+        })
+
+    # 5) LLM 호출 (실패해도 결정론적 폴백으로 진행)
     try:
-        ai_result = call_ai_for_course(region, categories, places_data, user=user, group=group)
-    except Exception as e:
-        return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        ai_result = call_ai_for_course(
+            region, required_slots, places_data,
+            people_type=people_type, meeting_time=meeting_time,
+            user=user, group=group
+        )
+    except Exception:
+        ai_result = None
 
-    if not ai_result:
-        return Response({"error": "AI 코스 생성에 실패했습니다. (외부 API 응답 오류)"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    # 6) LLM이 돌려준 place_id 검증 — 후보에 없는 id는 전부 폐기
+    pref_ids = []
+    reasons = {}
+    steps = ai_result.get('steps') if isinstance(ai_result, dict) else None
+    if isinstance(steps, list):
+        for step in steps:
+            try:
+                pid = int(step.get('place_id'))
+            except (TypeError, ValueError):
+                continue
+            if pid in candidates_by_id:
+                if pid not in pref_ids:
+                    pref_ids.append(pid)
+                reasons.setdefault(pid, step.get('reason', ''))
 
-    # DB 저장 로직
+    # 7) 최종 코스 구성 (LLM 선호 + 결정론적 슬롯 보강/동선)
+    final_places = _build_course_places(pref_ids, candidates_by_id, candidate_slots, required_slots)
+    if not final_places:
+        return Response({"error": "코스를 구성하지 못했습니다."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    # 8) 제목/설명
+    if isinstance(ai_result, dict) and ai_result.get('course_title'):
+        title = ai_result['course_title']
+        description = ai_result.get('course_description', '')
+    else:
+        title = f"{region} 맞춤 코스"
+        description = f"{region}에서 {people_type or '함께'} 즐기는 추천 코스입니다."
+
     course = Course.objects.create(
         creator=user,
         group=group,
-        llm_title=ai_result['course_title'],
-        llm_description=ai_result['course_description'],
+        llm_title=title,
+        llm_description=description,
         is_public=bool(request.data.get('is_public', False))
     )
     if user:
         course.saved_by.add(user)
-    
+
     course_list = []
     prev_place = None
-    for i, step in enumerate(ai_result['steps']):
-        try:
-            place = Place.objects.get(id=step['place_id'])
-        except Place.DoesNotExist:
-            place = candidate_places.first()
-            if not place:
-                continue
-        
-        travel_time = 0
-        distance = 0
-        if prev_place:
-            travel_time, distance = get_route_distance_duration(prev_place, place)
-            
+    for i, place in enumerate(final_places):
+        travel_time, distance = _route_or_default(prev_place, place) if prev_place else (0, 0)
         CourseDetail.objects.create(
             course=course,
             place=place,
             visit_order=i + 1,
             travel_time_from_prev=travel_time
         )
-        
         course_list.append({
             "step": i + 1,
             "place": PlaceSerializer(place).data,
             "travel_time_from_prev": travel_time,
             "distance_from_prev": distance,
-            "description": step.get('reason', '')
+            "description": reasons.get(place.id, '')
         })
-        
         prev_place = place
 
     return Response({
