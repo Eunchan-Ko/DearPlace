@@ -112,45 +112,100 @@
             </div>
         </div>
 
-        <!-- Modal 1: AI Course Generation -->
-        <div class="modal-overlay" v-if="showAiModal" @click.self="showAiModal = false">
-            <div class="modal-content fade-in">
-                <h3 class="modal-title">✨ AI 맞춤 코스 생성</h3>
-                <p class="modal-desc">원하는 지역과 카테고리를 선택해 주시면 AI가 코스를 조립합니다.</p>
-                
-                <div class="input-group">
-                    <label>기준 지역명 입력</label>
-                    <input type="text" v-model="region" placeholder="예: 성수동, 홍대, 서면 등" @keyup.enter="generatePersonalizedCourse">
+        <!-- Modal 1: AI Course Generation (단계형 설문) -->
+        <div class="modal-overlay" v-if="showAiModal" @click.self="!generatingCourse && (showAiModal = false)">
+            <div class="modal-content fade-in survey-modal">
+
+                <!-- 생성 중 로딩 화면 (낙관적 UI) -->
+                <div v-if="generatingCourse" class="survey-loading">
+                    <div class="spinner big"></div>
+                    <p class="loading-title">AI가 코스를 만들고 있어요</p>
+                    <p class="loading-msg">[[ aiLoadingMessages[aiLoadingIndex] ]]</p>
+                    <p class="loading-summary">[[ region ]] · [[ peopleType || '함께' ]][[ selectedMeals.length ? ' · ' + selectedMeals.join(', ') : '' ]][[ selectedCategories.length ? ' · ' + selectedCategories.join(', ') : '' ]]</p>
                 </div>
 
-                <!-- 카테고리 선택 UI 추가 -->
-                <div class="theme-group" style="margin-top: 1rem;">
-                    <span class="group-label">포함할 카테고리</span>
+                <!-- 설문 (생성 중이 아닐 때) -->
+                <template v-if="!generatingCourse">
+                <!-- 진행 표시 -->
+                <div class="survey-progress">
+                    <span v-for="n in 5" :key="n" class="survey-dot" :class="{ active: aiStep === n, done: aiStep > n }"></span>
+                </div>
+
+                <!-- Step 1: 지역 -->
+                <div v-if="aiStep === 1" class="survey-step">
+                    <h3 class="modal-title">오늘은 어느 곳을 가고 싶으신가요?</h3>
+                    <p class="modal-desc">가고 싶은 동네나 지역을 알려주세요.</p>
+                    <div class="input-group">
+                        <input type="text" v-model="region" placeholder="예: 성수동, 홍대, 서면 등" @keyup.enter="region && aiNext()">
+                    </div>
+                </div>
+
+                <!-- Step 2: 만남 시간 -->
+                <div v-if="aiStep === 2" class="survey-step">
+                    <h3 class="modal-title">몇 시에 사람들과 만나나요?</h3>
+                    <p class="modal-desc">만나는 시간에 맞춰 코스를 구성해 드려요.</p>
+                    <div class="input-group">
+                        <input type="time" v-model="meetingTime">
+                    </div>
+                </div>
+
+                <!-- Step 3: 식사 -->
+                <div v-if="aiStep === 3" class="survey-step">
+                    <h3 class="modal-title">함께 식사는 몇 번 하시나요?</h3>
+                    <p class="modal-desc">함께할 식사를 모두 골라 주세요. (선택)</p>
                     <div class="theme-options" style="flex-wrap: wrap; gap: 0.5rem;">
-                        <label v-for="cat in ['명소', '카페', '맛집']" :key="cat" class="theme-option" :class="{ active: selectedCategories.includes(cat) }">
-                            <input type="checkbox" :value="cat" v-model="selectedCategories" style="display:none;">
+                        <div v-for="meal in availableMeals" :key="meal.value"
+                             class="theme-option" :class="{ active: selectedMeals.includes(meal.value) }"
+                             @click="toggleMeal(meal.value)">
+                            <span>[[ meal.label ]]</span>
+                        </div>
+                    </div>
+                    <p v-if="availableMeals.length === 0" class="modal-desc" style="margin-top: 0.75rem;">선택하신 시간 이후의 식사가 없어요.</p>
+                </div>
+
+                <!-- Step 4: 카테고리 -->
+                <div v-if="aiStep === 4" class="survey-step">
+                    <h3 class="modal-title">특별히 포함하고 싶은 곳이 있나요?</h3>
+                    <p class="modal-desc">코스에 넣고 싶은 카테고리를 골라 주세요. (선택)</p>
+                    <div class="input-group">
+                        <input type="text" v-model="categorySearch" placeholder="카테고리 검색 (예: 카페, 전시)">
+                    </div>
+                    <div class="theme-options" style="flex-wrap: wrap; gap: 0.5rem; max-height: 220px; overflow-y: auto;">
+                        <div v-for="cat in filteredCategories" :key="cat"
+                             class="theme-option" :class="{ active: selectedCategories.includes(cat) }"
+                             @click="toggleCategory(cat)">
                             <span>[[ cat ]]</span>
-                        </label>
+                        </div>
                     </div>
                 </div>
 
-                <div class="theme-group" style="margin-top: 1rem;">
-                    <span class="group-label">코스 테마</span>
-                    <div class="theme-options">
-                        <div class="theme-option" :class="{ active: selectedTheme === 'default' }" @click="selectedTheme = 'default'"><span>💖 설렘</span></div>
-                        <div class="theme-option" :class="{ active: selectedTheme === 'healing' }" @click="selectedTheme = 'healing'"><span>🌿 힐링</span></div>
-                        <div class="theme-option" :class="{ active: selectedTheme === 'activity' }" @click="selectedTheme = 'activity'"><span>🏃 활동</span></div>
-                        <div class="theme-option" :class="{ active: selectedTheme === 'culture' }" @click="selectedTheme = 'culture'"><span>🎨 예술</span></div>
+                <!-- Step 5: 누구와 -->
+                <div v-if="aiStep === 5" class="survey-step">
+                    <h3 class="modal-title">어떤 사람들과 만나시나요?</h3>
+                    <p class="modal-desc">동행에 어울리는 분위기로 코스를 만들어 드려요.</p>
+                    <div class="theme-options" style="flex-wrap: wrap; gap: 0.5rem;">
+                        <div v-for="pt in peopleTypes" :key="pt"
+                             class="theme-option" :class="{ active: peopleType === pt }"
+                             @click="peopleType = pt">
+                            <span>[[ pt ]]</span>
+                        </div>
                     </div>
                 </div>
 
+                <!-- 네비게이션 -->
                 <div class="modal-actions" style="margin-top: 1.5rem;">
-                    <button class="btn btn-secondary" @click="showAiModal = false" :disabled="generatingCourse">닫기</button>
-                    <button class="btn btn-primary" @click="generatePersonalizedCourse" :disabled="!region || selectedCategories.length === 0 || generatingCourse">
-                        <span v-if="!generatingCourse">코스 만들기</span>
-                        <span v-else class="spinner" style="width: 1.25rem; height: 1.25rem; border-width: 2px;"></span>
+                    <button v-if="aiStep === 1" class="btn btn-secondary" @click="showAiModal = false">닫기</button>
+                    <button v-else class="btn btn-secondary" @click="aiPrev">이전</button>
+
+                    <button v-if="aiStep < 5" class="btn btn-primary" @click="aiNext"
+                            :disabled="(aiStep === 1 && !region) || (aiStep === 2 && !meetingTime)">
+                        다음
+                    </button>
+                    <button v-else class="btn btn-primary" @click="generatePersonalizedCourse">
+                        코스 만들기
                     </button>
                 </div>
+                </template>
             </div>
         </div>
 

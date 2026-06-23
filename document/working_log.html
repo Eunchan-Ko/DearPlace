@@ -150,5 +150,20 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>15. AI 맞춤 코스 생성 개편 (단계형 설문 + 카카오 기반·환각 방지)</h2>
+        <ul>
+            <li>단일 모달을 <strong>5단계 설문</strong>으로 교체: 지역 → 만남 시간 → 식사(아침·브런치·점심·저녁·야식, <strong>만남 시간 이후 항목만 동적 노출</strong>) → 카테고리(검색형 확장 목록) → 누구와(연인·친구·가족·동료·혼자·모임). 기존 '코스 테마'는 '누구와' 질문으로 대체. <code>places/templates/places/landing.html</code>(Modal 1 교체), <code>places/static/places/js/landing.js</code>(설문 상태·<code>MEAL_OPTIONS</code>/<code>CATEGORY_OPTIONS</code>/<code>PEOPLE_TYPES</code> 상수·<code>availableMeals</code>/<code>filteredCategories</code> computed·단계 이동), <code>places/static/places/css/landing.css</code>(survey 스타일)</li>
+            <li><code>places/utils.py</code>: 카카오 로컬 키워드 검색 <code>search_kakao_keyword</code>, 카카오 document→Place 변환 <code>get_or_create_place_from_kakao</code>(name+address dedup, place_url→kakao_place_url) 추가</li>
+            <li><code>courses/views.py</code> <code>generate_course_personalized</code> 재작성: 슬롯(식사+카테고리)별 <strong>카카오 검색 + DB 좋아요</strong>로 후보 수집 → 좌표 포함 <code>places_data</code> 구성 → LLM 호출. <strong>후보 0개면 LLM을 호출하지 않고 404 반환</strong>(place_id 환각 원천 차단). LLM이 돌려준 <code>place_id</code>는 <strong>후보 집합에 있는 것만 채택</strong>(<code>Place.objects.get(id=...)</code> 직접 조회 제거), 부족분은 <strong>결정론적 빌더</strong>가 슬롯 커버리지·도보 20분 동선을 보강. <code>call_ai_for_course</code> 프롬프트에 "목록의 place_id만 사용" 강제·동행 톤 반영, <code>LLMLog</code> 로깅 유지</li>
+            <li><code>courses/tests.py</code>: (1) LLM이 후보 밖 place_id(99999 등)를 뱉어도 <code>CourseDetail</code>에 절대 반영되지 않음, (2) 후보 0개 시 404·<code>Course</code> 미생성·LLM 미호출 회귀 테스트 추가 (2 passed)</li>
+            <li><code>dearplace/settings.py</code>/<code>places/utils.py</code>: 카카오 <strong>로그인용 REST 키와 로컬(키워드 검색) 키가 서로 다른 앱</strong>이라 로컬 서비스 비활성 앱 키로 403이 나던 문제 수정. 로컬 전용 <code>KAKAO_LOCAL_API_KEY</code>(=<code>KAKAO-restAPI-key</code>, 지도/로컬 활성 앱) 추가하고 <code>search_kakao_keyword</code>가 이를 사용. 로그인용 <code>KAKAO_REST_API_KEY</code>는 그대로 유지</li>
+            <li>품질 개선: <strong>배달/포장 전문 업소 제외</strong>(<code>_doc_is_visitable</code>/<code>_text_is_visitable</code>, 후보 수집 단계에서 필터 → LLM·Place 미반영) + 프롬프트에도 제외 규칙 명시. 식사 슬롯 검색어를 시간 단어(아침/점심/저녁) 대신 일반 <strong>'맛집'으로 변경</strong>해 상호명(예: "아침점심저녁 건대점")이 매칭돼 타 지역 식당이 끌려오던 문제 해결, 동일 검색어는 1회만 호출. 검색 결과 수 10→15로 확대. <code>courses/tests.py</code>에 배달 필터 테스트 추가(총 4 passed)</li>
+            <li>평점 필터: <strong>이미 조회된 평점이 3.5 미만이면 후보에서 제외</strong>(<code>MIN_RATING</code>), 평점을 LLM 컨텍스트·동선 보강 정렬에 반영(높은 평점 우선). 평점은 Selenium 스크래핑이라 동기 조회는 안 하고, 미조회(None)는 유지. 생성 시 미조회 장소가 있으면 실패율 낮은 <code>rescrape_ratings.py</code>를 <strong>detached 비동기 1회 실행</strong>(<code>places/utils.py</code> <code>trigger_rescrape_async</code>, <code>--limit 30 --delay 0.5</code>, 실행 중이면 중복 기동 방지)해 다음 생성부터 필터가 작동. <code>courses/tests.py</code>에 2.5점 장소 제외 테스트 추가(총 5 passed). 응답 시간은 스크래핑과 무관(약 4s)</li>
+            <li>낙관적 UI: LLM 응답 대기 동안 설문 모달이 <strong>생성 중 로딩 화면</strong>(스피너 + 순환 안내 문구 + 설문 요약)으로 전환돼 멈춘 느낌 제거. <code>landing.js</code> <code>aiLoadingMessages</code> 순환(1.5s), <code>landing.html</code> <code>survey-loading</code> 블록, <code>landing.css</code>에 <code>.spinner</code>/<code>@keyframes spin</code>·로딩 스타일 추가(landing엔 spinner CSS가 없어 신규 정의)</li>
+            <li>검증: 설문 단계·식사 동적 필터(18시→저녁/야식만)·카테고리 검색을 실제 페이지에서 확인. 실제 카카오 호출로 성수동·홍대 코스 생성 성공(연속 도보 대부분 4~11분, 타 지역/배달 업소 미포함, 캐시된 평점 4.9점 장소 반영)</li>
+        </ul>
+    </div>
+
 </body>
 </html>

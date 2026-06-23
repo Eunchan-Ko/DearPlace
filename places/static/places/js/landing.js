@@ -1,5 +1,19 @@
 const { createApp } = Vue;
 
+// AI 맞춤 코스 설문 상수
+const MEAL_OPTIONS = [
+    { value: '아침',   label: '🍳 아침',   startHour: 6,  endHour: 10 },
+    { value: '브런치', label: '🥐 브런치', startHour: 10, endHour: 13 },
+    { value: '점심',   label: '🍚 점심',   startHour: 11, endHour: 15 },
+    { value: '저녁',   label: '🍽️ 저녁',  startHour: 17, endHour: 21 },
+    { value: '야식',   label: '🍜 야식',   startHour: 21, endHour: 26 },
+];
+const CATEGORY_OPTIONS = [
+    '카페', '맛집', '명소', '전시', '공원', '액티비티',
+    '쇼핑', '바/술집', '디저트', '문화생활', '산책', '전망',
+];
+const PEOPLE_TYPES = ['연인', '친구', '가족', '직장 동료', '혼자', '모임/단체'];
+
 createApp({
     compilerOptions: {
         delimiters: ['[[', ']]']
@@ -31,9 +45,21 @@ createApp({
                 signupUsernameMessage: '',
             
             region: '',
-            selectedCategories: ['명소', '카페', '맛집'],
-            selectedTheme: 'default',
+            // AI 맞춤 코스 설문 상태
+            aiStep: 1,
+            meetingTime: '',
+            selectedMeals: [],
+            selectedCategories: [],
+            categorySearch: '',
+            peopleType: '',
             generatingCourse: false,
+            aiLoadingMessages: [
+                '가고 싶은 동네의 장소들을 모으고 있어요...',
+                '취향에 맞는 동선을 짜는 중이에요...',
+                '거리와 평점을 확인하고 있어요...',
+                '거의 다 됐어요!'
+            ],
+            aiLoadingIndex: 0,
             popularCourses: [],
 
             showGroupModal: false,
@@ -57,7 +83,6 @@ createApp({
         // Load initial values from URL query if present
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.has('region')) this.region = urlParams.get('region');
-        if (urlParams.has('theme')) this.selectedTheme = urlParams.get('theme');
         if (urlParams.get('login') === '1') {
             this.showLoginModal = true;
             urlParams.delete('login');
@@ -76,6 +101,31 @@ createApp({
             // 아이디가 변경되면 중복확인 결과를 무효화한다
             this.usernameChecked = false;
             this.signupUsernameMessage = '';
+        },
+        meetingTime() {
+            // 만남 시간보다 이른 식사 선택은 무효화한다
+            const allowed = this.availableMeals.map(m => m.value);
+            this.selectedMeals = this.selectedMeals.filter(v => allowed.includes(v));
+        }
+    },
+    computed: {
+        peopleTypes() {
+            return PEOPLE_TYPES;
+        },
+        meetingHour() {
+            if (!this.meetingTime) return null;
+            const h = parseInt(this.meetingTime.split(':')[0], 10);
+            return isNaN(h) ? null : h;
+        },
+        availableMeals() {
+            // 시간 미선택 시 전체 노출, 선택 시 만남 시간 이후의 식사만 노출
+            if (this.meetingHour === null) return MEAL_OPTIONS;
+            return MEAL_OPTIONS.filter(m => m.endHour >= this.meetingHour);
+        },
+        filteredCategories() {
+            const q = this.categorySearch.trim().toLowerCase();
+            if (!q) return CATEGORY_OPTIONS;
+            return CATEGORY_OPTIONS.filter(c => c.toLowerCase().includes(q));
         }
     },
     methods: {
@@ -405,13 +455,35 @@ createApp({
             if (this.authenticated) return;
             this.socialLogin(provider);
         },
+        aiNext() {
+            if (this.aiStep < 5) this.aiStep++;
+        },
+        aiPrev() {
+            if (this.aiStep > 1) this.aiStep--;
+        },
+        toggleMeal(value) {
+            const i = this.selectedMeals.indexOf(value);
+            if (i >= 0) this.selectedMeals.splice(i, 1);
+            else this.selectedMeals.push(value);
+        },
+        toggleCategory(value) {
+            const i = this.selectedCategories.indexOf(value);
+            if (i >= 0) this.selectedCategories.splice(i, 1);
+            else this.selectedCategories.push(value);
+        },
         generatePersonalizedCourse() {
-            if (!this.region || this.selectedCategories.length === 0){
-                alert("지역과 최소 하나 이상의 카테고리를 선택해주세요.");
+            if (!this.region) {
+                alert("지역을 입력해주세요.");
+                this.aiStep = 1;
                 return;
-            } 
+            }
             this.generatingCourse = true;
-            
+            // 낙관적 UI: 응답을 기다리는 동안 로딩 메시지를 순환시켜 멈춘 느낌을 없앤다
+            this.aiLoadingIndex = 0;
+            this._aiLoadingTimer = setInterval(() => {
+                this.aiLoadingIndex = (this.aiLoadingIndex + 1) % this.aiLoadingMessages.length;
+            }, 1500);
+
             fetch('/api/generate-course-personalized/', {
                 method: 'POST',
                 headers: {
@@ -420,27 +492,42 @@ createApp({
                 },
                 body: JSON.stringify({
                     region: this.region,
+                    meeting_time: this.meetingTime,
+                    meals: this.selectedMeals,
                     categories: this.selectedCategories,
-                    theme: this.selectedTheme,
+                    people_type: this.peopleType,
                     group_id: this.activeGroupId
                 })
             })
             .then(res => {
                 if (res.ok) return res.json();
-                throw new Error("코스 생성 실패");
+                return res.json()
+                    .catch(() => { throw new Error("코스 생성 실패"); })
+                    .then(e => { throw new Error(e.error || "코스 생성 실패"); });
             })
             .then(data => {
                 window.location.href = `/courses/${data.course_id}/`;
             })
             .catch(err => {
-                alert("AI 코스 생성 도중 문제가 발생했습니다. 지역명을 수정하여 다시도전 하세요.");
+                alert(err.message || "AI 코스 생성 도중 문제가 발생했습니다. 다시 시도해 주세요.");
                 console.error(err);
             })
             .finally(() => {
                 this.generatingCourse = false;
+                if (this._aiLoadingTimer) {
+                    clearInterval(this._aiLoadingTimer);
+                    this._aiLoadingTimer = null;
+                }
             });
         },
         openAiModal() {
+            // 설문 상태 초기화 (region은 URL 프리필을 유지)
+            this.aiStep = 1;
+            this.meetingTime = '';
+            this.selectedMeals = [];
+            this.selectedCategories = [];
+            this.categorySearch = '';
+            this.peopleType = '';
             this.showAiModal = true;
         },
         openPopularModal() {
