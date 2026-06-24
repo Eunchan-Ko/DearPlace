@@ -207,6 +207,13 @@ class DearPlaceTests(TestCase):
             llm_description='설명',
             is_public=True
         )
+        Course.objects.create(
+            group=self.group,
+            theme=self.theme_default,
+            llm_title='인기 테스트 코스',
+            llm_description='public description',
+            is_public=True
+        )
         url = reverse('courses:get_popular_courses')
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)

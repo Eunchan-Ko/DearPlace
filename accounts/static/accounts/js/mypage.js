@@ -16,8 +16,10 @@ createApp({
             sharesGroup: false,
 
             likedPlaces: [],
-            savedCourses: [],
+            likedCourses: [],
+            createdCourses: [],
             activeTab: 'places',
+            courseTab: 'liked',
 
             myFriends: [],
 
@@ -32,6 +34,9 @@ createApp({
     computed: {
         isOwner() {
             return this.relationship.state === 'self';
+        },
+        displayedCourses() {
+            return this.courseTab === 'created' ? this.createdCourses : this.likedCourses;
         }
     },
     mounted() {
@@ -52,7 +57,7 @@ createApp({
             await this.fetchCurrentUser();
             await this.fetchProfile();
             if (this.canViewHearts) this.fetchLikedPlaces();
-            if (this.relationship.state === 'self') this.fetchSavedCourses();
+            if (this.relationship.state === 'self') this.fetchCourseLists();
             if (this.relationship.state === 'self') this.fetchFriends();
         },
         async fetchCurrentUser() {
@@ -81,12 +86,25 @@ createApp({
                 this.likedPlaces = await res.json();
             } catch (e) { console.error('좋아요 장소 조회 실패', e); }
         },
-        async fetchSavedCourses() {
+        async fetchLikedCourses() {
             try {
                 const res = await fetch('/api/courses/saved/');
                 if (!res.ok) return;
-                this.savedCourses = await res.json();
+                this.likedCourses = await res.json();
             } catch (e) { console.error('저장 코스 조회 실패', e); }
+        },
+        async fetchCreatedCourses() {
+            try {
+                const res = await fetch('/api/courses/created/');
+                if (!res.ok) return;
+                this.createdCourses = await res.json();
+            } catch (e) { console.error('내가 만든 코스 조회 실패', e); }
+        },
+        async fetchCourseLists() {
+            await Promise.all([
+                this.fetchLikedCourses(),
+                this.fetchCreatedCourses()
+            ]);
         },
         async fetchFriends() {
             try {
@@ -112,7 +130,7 @@ createApp({
         async refresh() {
             await this.fetchProfile();
             if (this.relationship.state === 'self') this.fetchFriends();
-            if (this.relationship.state === 'self') this.fetchSavedCourses();
+            if (this.relationship.state === 'self') this.fetchCourseLists();
             if (this.canViewHearts) this.fetchLikedPlaces();
             if (this.searchPerformed && this.searchQuery.trim()) this.searchUsers();
         },
@@ -132,27 +150,37 @@ createApp({
                 this.searchPerformed = true;
             } catch (e) { console.error('유저 검색 실패', e); }
         },
-        async addFriend(username) {
+        async addFriend(nickname) {
             if (!this.authenticated) { window.location.href = '/'; return; }
             this.busy = true;
             try {
-                const data = await this.postJson('/api/friends/add/', { username });
+                const data = await this.postJson('/api/friends/add/', { nickname });
                 this.showToast(data.message);
                 await this.refresh();
             } catch (e) { this.showToast(e.message); }
             finally { this.busy = false; }
         },
-        async removeFriend(username) {
+        async removeFriend(nickname) {
             this.busy = true;
             try {
-                const data = await this.postJson('/api/friends/remove/', { username });
+                const data = await this.postJson('/api/friends/remove/', { nickname });
                 this.showToast(data.message);
                 await this.refresh();
             } catch (e) { this.showToast(e.message); }
             finally { this.busy = false; }
         },
-        openSavedCourse(courseId) {
+        openLikedCourse(courseId) {
+            window.location.href = `/courses/${courseId}/?view=1`;
+        },
+        openCreatedCourse(courseId) {
             window.location.href = `/courses/${courseId}/?edit=1`;
+        },
+        openDisplayedCourse(courseId) {
+            if (this.courseTab === 'created') {
+                this.openCreatedCourse(courseId);
+            } else {
+                this.openLikedCourse(courseId);
+            }
         }
     }
 }).mount('#app');

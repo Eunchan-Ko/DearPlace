@@ -270,7 +270,10 @@ createApp({
                 '거리와 평점을 확인하고 있어요...',
                 '거의 다 됐어요!'
             ],
-            aiLoadingIndex: 0, _aiLoadingTimer: null
+            aiLoadingIndex: 0, _aiLoadingTimer: null,
+            // 닉네임 설정 모달
+            needsNickname: false, showNicknameModal: false,
+            nicknameSetup: '', nicknameSetupError: '', savingNickname: false
         };
     },
     mounted() {
@@ -330,6 +333,8 @@ createApp({
                 this.authenticated = data.authenticated;
                 this.activeGroup = data.active_group || null;
                 this.isSoloMode = Boolean(data.solo);
+                this.needsNickname = Boolean(data.needs_nickname);
+                this.showNicknameModal = this.authenticated && this.needsNickname;
                 if (this.authenticated) {
                     // 개인 위시리스트(내가 찜한 곳)는 두 모드 모두에서 불러온다
                     this.loadHearts();
@@ -355,6 +360,39 @@ createApp({
         reloadFavorites() {
             if (this.isGroupMode) this.loadGroupHearts();
             else this.loadHearts();
+        },
+        async saveNickname() {
+            this.nicknameSetupError = '';
+            const nickname = this.nicknameSetup.trim();
+            if (!nickname) {
+                this.nicknameSetupError = '닉네임을 입력해주세요.';
+                return;
+            }
+            this.savingNickname = true;
+            try {
+                const res = await fetch('/api/users/nickname/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({ nickname })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.error || '닉네임 설정에 실패했습니다.');
+                }
+                this.setCsrfToken(data.csrf_token);
+                this.user = data.user;
+                this.needsNickname = false;
+                this.showNicknameModal = false;
+                this.nicknameSetup = '';
+                this.loadUserData();
+            } catch (err) {
+                this.nicknameSetupError = err.message;
+            } finally {
+                this.savingNickname = false;
+            }
         },
         async loadHearts() {
             try {
@@ -1006,7 +1044,8 @@ createApp({
             
             const requestBody = {
                 region: selectedRegion,
-                theme: this.theme
+                theme: this.theme,
+                is_public: false
             };
             if (this.pinnedPlaces.length > 0) requestBody.liked_places = this.pinnedPlaces;
             

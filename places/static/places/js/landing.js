@@ -33,6 +33,7 @@ createApp({
             groupsList: [],
             showSignupModal: false,
                 signupUsername: '',
+                signupNickname: '',
                 signupLastName: '',
                 signupFirstName: '',
                 signupPassword: '',
@@ -41,18 +42,29 @@ createApp({
                 signupStatus: '',
                 signupError: '',
                 usernameChecked: false,
+                nicknameChecked: false,
                 checkingUsername: false,
+                checkingNickname: false,
                 signupUsernameMessage: '',
+                signupNicknameMessage: '',
             
             region: '',
             // AI 맞춤 코스 설문 상태
             aiStep: 1,
             meetingTime: '',
+            showTimeMenu: false,
+            pickPeriod: 'PM',
+            pickHour12: 6,
+            pickMinute: 0,
             selectedMeals: [],
             selectedCategories: [],
             categorySearch: '',
             peopleType: '',
+            isPublicCourse: false,
             generatingCourse: false,
+            showCourseCompleteModal: false,
+            generatedCourseId: null,
+            generatedCourseTitle: '',
             aiLoadingMessages: [
                 '가고 싶은 동네의 장소들을 모으고 있어요...',
                 '취향에 맞는 동선을 짜는 중이에요...',
@@ -61,6 +73,11 @@ createApp({
             ],
             aiLoadingIndex: 0,
             popularCourses: [],
+            needsNickname: false,
+            showNicknameModal: false,
+            nicknameSetup: '',
+            nicknameSetupError: '',
+            savingNickname: false,
 
             showEnterModal: false,
             showGroupModal: false,
@@ -97,6 +114,19 @@ createApp({
             window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
         }
         this.handleSocialLoginError(urlParams);
+
+        // 커스텀 시간 선택 메뉴: 바깥 영역 클릭 시 닫기
+        this._timeMenuOutsideHandler = (e) => {
+            if (this.showTimeMenu && !e.target.closest('.refined-time-picker')) {
+                this.showTimeMenu = false;
+            }
+        };
+        document.addEventListener('click', this._timeMenuOutsideHandler);
+    },
+    beforeUnmount() {
+        if (this._timeMenuOutsideHandler) {
+            document.removeEventListener('click', this._timeMenuOutsideHandler);
+        }
     },
     watch: {
         mode(newMode) {
@@ -108,6 +138,10 @@ createApp({
             // 아이디가 변경되면 중복확인 결과를 무효화한다
             this.usernameChecked = false;
             this.signupUsernameMessage = '';
+        },
+        signupNickname() {
+            this.nicknameChecked = false;
+            this.signupNicknameMessage = '';
         },
         meetingTime() {
             // 만남 시간보다 이른 식사 선택은 무효화한다
@@ -133,6 +167,16 @@ createApp({
             const q = this.categorySearch.trim().toLowerCase();
             if (!q) return CATEGORY_OPTIONS;
             return CATEGORY_OPTIONS.filter(c => c.toLowerCase().includes(q));
+        },
+        hours12() {
+            return [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+        },
+        pickPreview() {
+            // 드롭다운에서 현재 강조된 작업용 선택값을 표시 (확정 전에도 미리보기)
+            return `${this.pickPeriod === 'AM' ? '오전' : '오후'} ${this.pickHour12}:${String(this.pickMinute).padStart(2, '0')}`;
+        },
+        minuteSteps() {
+            return [0, 10, 20, 30, 40, 50];
         }
     },
     methods: {
@@ -142,6 +186,8 @@ createApp({
                 .then(data => {
                     this.user = data.user;
                     this.authenticated = data.authenticated;
+                    this.needsNickname = Boolean(data.needs_nickname);
+                    this.showNicknameModal = this.authenticated && this.needsNickname;
                     this.activeGroup = data.active_group;
                     this.activeGroupId = data.active_group ? data.active_group.id : null;
 
@@ -200,14 +246,76 @@ createApp({
                     this.checkingUsername = false;
                 }
             },
+            async checkNickname() {
+                this.signupError = '';
+                this.nicknameChecked = false;
+                this.signupNicknameMessage = '';
+                const nickname = this.signupNickname.trim();
+                if (!nickname) {
+                    this.signupNicknameMessage = '닉네임을 입력해주세요.';
+                    return;
+                }
+                this.checkingNickname = true;
+                try {
+                    const res = await fetch(`/api/users/check-nickname/?nickname=${encodeURIComponent(nickname)}`);
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        throw new Error(data.error || '닉네임 중복확인에 실패했습니다.');
+                    }
+                    this.nicknameChecked = data.available;
+                    this.signupNicknameMessage = data.message;
+                } catch (err) {
+                    this.nicknameChecked = false;
+                    this.signupNicknameMessage = err.message;
+                } finally {
+                    this.checkingNickname = false;
+                }
+            },
+            async saveNickname() {
+                this.nicknameSetupError = '';
+                const nickname = this.nicknameSetup.trim();
+                if (!nickname) {
+                    this.nicknameSetupError = '닉네임을 입력해주세요.';
+                    return;
+                }
+                this.savingNickname = true;
+                try {
+                    const res = await fetch('/api/users/nickname/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': this.getCsrfToken()
+                        },
+                        body: JSON.stringify({ nickname })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        throw new Error(data.error || '닉네임 설정에 실패했습니다.');
+                    }
+                    this.setCsrfToken(data.csrf_token);
+                    this.user = data.user;
+                    this.needsNickname = false;
+                    this.showNicknameModal = false;
+                    this.nicknameSetup = '';
+                    this.fetchCurrentUser();
+                } catch (err) {
+                    this.nicknameSetupError = err.message;
+                } finally {
+                    this.savingNickname = false;
+                }
+            },
             async signup() {
                 this.signupError = '';
-                if (!this.signupUsername || !this.signupPassword || !this.signupPasswordConfirm) {
-                    this.signupError = '아이디, 비밀번호, 비밀번호 확인이 모두 필요합니다.';
+                if (!this.signupUsername || !this.signupNickname || !this.signupPassword || !this.signupPasswordConfirm) {
+                    this.signupError = '아이디, 닉네임, 비밀번호, 비밀번호 확인이 모두 필요합니다.';
                     return;
                 }
                 if (!this.usernameChecked) {
                     this.signupError = '아이디 중복확인을 진행해주세요.';
+                    return;
+                }
+                if (!this.nicknameChecked) {
+                    this.signupError = '닉네임 중복확인을 진행해주세요.';
                     return;
                 }
                 if (this.signupPassword !== this.signupPasswordConfirm) {
@@ -223,6 +331,7 @@ createApp({
                         },
                         body: JSON.stringify({
                             username: this.signupUsername,
+                            nickname: this.signupNickname,
                             password: this.signupPassword,
                             password_confirm: this.signupPasswordConfirm,
                             email: this.signupEmail,
@@ -240,6 +349,7 @@ createApp({
                     this.showSignupModal = false;
                     this.showLoginModal = false;
                     this.signupUsername = '';
+                    this.signupNickname = '';
                     this.signupLastName = '';
                     this.signupFirstName = '';
                     this.signupPassword = '';
@@ -247,7 +357,9 @@ createApp({
                     this.signupEmail = '';
                     this.signupStatus = '';
                     this.usernameChecked = false;
+                    this.nicknameChecked = false;
                     this.signupUsernameMessage = '';
+                    this.signupNicknameMessage = '';
                     this.fetchCurrentUser();
                 } catch (err) {
                     this.signupError = err.message;
@@ -268,6 +380,34 @@ createApp({
                     this.popularCourses = data;
                 })
                 .catch(err => console.error("Error fetching popular courses:", err));
+        },
+        toggleCourseLike(course) {
+            if (!this.authenticated) {
+                this.showLoginModal = true;
+                return;
+            }
+            fetch(`/api/courses/${course.id}/like/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken()
+                },
+                body: JSON.stringify({})
+            })
+            .then(res => {
+                if (res.ok) return res.json();
+                return res.json()
+                    .catch(() => { throw new Error("좋아요 처리에 실패했습니다."); })
+                    .then(e => { throw new Error(e.error || "좋아요 처리에 실패했습니다."); });
+            })
+            .then(data => {
+                course.is_liked = data.is_liked;
+                course.like_count = data.like_count;
+            })
+            .catch(err => {
+                alert(err.message || "좋아요 처리에 실패했습니다.");
+                console.error(err);
+            });
         },
         switchGroup() {
             if (!this.authenticated) {
@@ -468,6 +608,58 @@ createApp({
         aiPrev() {
             if (this.aiStep > 1) this.aiStep--;
         },
+        formatMeetingTime(value) {
+            // "HH:MM"(24h) → "오전/오후 h:MM" 표시용
+            if (!value) return '';
+            const [hStr, mStr] = value.split(':');
+            const h = parseInt(hStr, 10);
+            const period = h < 12 ? '오전' : '오후';
+            const h12 = h % 12 === 0 ? 12 : h % 12;
+            return `${period} ${h12}:${mStr}`;
+        },
+        toggleTimeMenu() {
+            this.showTimeMenu = !this.showTimeMenu;
+            if (this.showTimeMenu) {
+                // 메뉴를 열 때 현재 선택값(없으면 기본 오후 6:00)을 작업용 상태로 동기화
+                if (this.meetingTime) {
+                    const [H, M] = this.meetingTime.split(':').map(Number);
+                    this.pickPeriod = H < 12 ? 'AM' : 'PM';
+                    this.pickHour12 = H % 12 === 0 ? 12 : H % 12;
+                    this.pickMinute = M;
+                } else {
+                    this.pickPeriod = 'PM';
+                    this.pickHour12 = 6;
+                    this.pickMinute = 0;
+                }
+                // 선택된 시·분 셀이 보이도록 컬럼 스크롤
+                this.$nextTick(() => {
+                    const menu = this.$refs.timeMenu;
+                    if (!menu) return;
+                    menu.querySelectorAll('.time-cell.active').forEach(cell => {
+                        const scroll = cell.parentElement;
+                        scroll.scrollTop = cell.offsetTop - scroll.clientHeight / 2 + cell.clientHeight / 2;
+                    });
+                });
+            }
+        },
+        commitMeetingTime() {
+            // 작업용(오전/오후·시·분) 선택을 "HH:MM" 24시간 포맷으로 확정
+            let h = this.pickHour12 % 12;
+            if (this.pickPeriod === 'PM') h += 12;
+            this.meetingTime = `${String(h).padStart(2, '0')}:${String(this.pickMinute).padStart(2, '0')}`;
+        },
+        setPeriod(p) {
+            this.pickPeriod = p;
+            this.commitMeetingTime();
+        },
+        setHour(h) {
+            this.pickHour12 = h;
+            this.commitMeetingTime();
+        },
+        setMinute(m) {
+            this.pickMinute = m;
+            this.commitMeetingTime();
+        },
         toggleMeal(value) {
             const i = this.selectedMeals.indexOf(value);
             if (i >= 0) this.selectedMeals.splice(i, 1);
@@ -503,7 +695,8 @@ createApp({
                     meals: this.selectedMeals,
                     categories: this.selectedCategories,
                     people_type: this.peopleType,
-                    group_id: this.activeGroupId
+                    group_id: this.activeGroupId,
+                    is_public: this.isPublicCourse
                 })
             })
             .then(res => {
@@ -513,7 +706,11 @@ createApp({
                     .then(e => { throw new Error(e.error || "코스 생성 실패"); });
             })
             .then(data => {
-                window.location.href = `/courses/${data.course_id}/`;
+                this.generatedCourseId = data.course_id;
+                this.generatedCourseTitle = data.llm_title || '생성된 코스';
+                this.showAiModal = false;
+                this.showCourseCompleteModal = true;
+                this.fetchPopularCourses();
             })
             .catch(err => {
                 alert(err.message || "AI 코스 생성 도중 문제가 발생했습니다. 다시 시도해 주세요.");
@@ -531,11 +728,17 @@ createApp({
             // 설문 상태 초기화 (region은 URL 프리필을 유지)
             this.aiStep = 1;
             this.meetingTime = '';
+            this.showTimeMenu = false;
             this.selectedMeals = [];
             this.selectedCategories = [];
             this.categorySearch = '';
             this.peopleType = '';
+            this.isPublicCourse = false;
             this.showAiModal = true;
+        },
+        goToGeneratedCourse() {
+            if (!this.generatedCourseId) return;
+            window.location.href = `/courses/${this.generatedCourseId}/`;
         },
         openPopularModal() {
             this.showPopularModal = true;

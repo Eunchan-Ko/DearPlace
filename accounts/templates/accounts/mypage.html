@@ -33,6 +33,9 @@
         .course-card { cursor: pointer; }
         .course-card .course-meta { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.65rem; }
         .course-card .course-meta span { font-size: 0.74rem; font-weight: 800; color: var(--accent-color); background: rgba(255,230,234,0.42); border-radius: 999px; padding: 0.22rem 0.55rem; }
+        .course-subtabs { display: inline-flex; gap: 0.35rem; padding: 0.25rem; border-radius: 999px; background: rgba(255,255,255,0.7); border: 1px solid rgba(232,111,134,0.12); margin-bottom: 1rem; }
+        .course-subtab { border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); font-weight: 800; padding: 0.52rem 0.85rem; cursor: pointer; }
+        .course-subtab.active { background: #fff; color: var(--accent-color); box-shadow: 0 4px 12px rgba(230,126,148,0.1); }
         .empty { color: var(--text-secondary); padding: 1.5rem; text-align: center; background: white; border-radius: 14px; }
         .conn-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1rem; background: white; border-radius: 12px; margin-bottom: 0.6rem; }
         .conn-row .uname { font-weight: 600; }
@@ -54,7 +57,7 @@
         <div class="profile-card">
             <div class="profile-avatar">👤</div>
             <div>
-                <div class="profile-name">[[ profile.username ]]</div>
+                <div class="profile-name">[[ profile.display_name || profile.nickname || profile.username ]]</div>
                 <div class="profile-status">[[ profile.status || '상태 메시지가 없습니다.' ]]</div>
                 <div class="profile-meta">
                     <span>⭐ [[ profile.total_points ]]p</span>
@@ -64,10 +67,10 @@
             <div class="profile-actions">
                 <!-- 다른 유저 프로필에서의 친구 액션 (수락 불필요) -->
                 <template v-if="relationship.state === 'none'">
-                    <button class="btn btn-primary" @click="addFriend(profile.username)" :disabled="busy">친구 추가</button>
+                    <button class="btn btn-primary" @click="addFriend(profile.nickname)" :disabled="busy">친구 추가</button>
                 </template>
                 <template v-else-if="relationship.state === 'friend'">
-                    <button class="btn btn-secondary" @click="removeFriend(profile.username)" :disabled="busy">친구 삭제</button>
+                    <button class="btn btn-secondary" @click="removeFriend(profile.nickname)" :disabled="busy">친구 삭제</button>
                 </template>
                 <template v-else-if="relationship.state === 'anonymous'">
                     <a class="btn btn-primary" href="/">로그인하고 친구 추가</a>
@@ -82,10 +85,10 @@
 
             <!-- 아이디 검색 -->
             <div style="margin-bottom: 1.25rem;">
-                <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:0.5rem;">아이디로 친구 검색</p>
+                <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:0.5rem;">닉네임으로 친구 검색</p>
                 <div style="display:flex; gap:0.5rem;">
                     <input type="text" v-model="searchQuery" @input="onSearchInput" @keyup.enter="searchUsers"
-                           placeholder="아이디를 입력하세요" class="input"
+                           placeholder="닉네임을 입력하세요" class="input"
                            style="flex:1; padding:0.6rem 0.9rem; border:1px solid #ddd; border-radius:10px;">
                     <button class="btn btn-primary" @click="searchUsers" :disabled="busy">검색</button>
                 </div>
@@ -93,13 +96,13 @@
                 <div style="margin-top:0.75rem;" v-if="searchPerformed">
                     <div v-if="searchResults.length">
                         <div class="conn-row" v-for="r in searchResults" :key="'srch'+r.user.id">
-                            <span class="uname"><a :href="'/' + r.user.username">[[ r.user.username ]]</a></span>
+                            <span class="uname"><a :href="'/' + r.user.username">[[ r.user.display_name || r.user.nickname || r.user.username ]]</a></span>
                             <span style="color:var(--text-secondary);font-size:0.8rem;">[[ r.user.status ]]</span>
                             <span class="spacer">
-                                <button v-if="!r.is_friend" class="btn-mini btn-primary" @click="addFriend(r.user.username)" :disabled="busy">친구 추가</button>
+                                <button v-if="!r.is_friend" class="btn-mini btn-primary" @click="addFriend(r.user.nickname)" :disabled="busy">친구 추가</button>
                                 <template v-else>
                                     <span style="font-size:0.8rem;color:var(--primary-color);">친구</span>
-                                    <button class="btn-mini btn-secondary" @click="removeFriend(r.user.username)" :disabled="busy">삭제</button>
+                                    <button class="btn-mini btn-secondary" @click="removeFriend(r.user.nickname)" :disabled="busy">삭제</button>
                                 </template>
                             </span>
                         </div>
@@ -112,9 +115,9 @@
                 <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:0.5rem;">내 친구 ([[ myFriends.length ]]명)</p>
                 <div v-if="myFriends.length">
                     <div class="conn-row" v-for="u in myFriends" :key="'fr'+u.id">
-                        <span class="uname"><a :href="'/' + u.username">[[ u.username ]]</a></span>
+                        <span class="uname"><a :href="'/' + u.username">[[ u.display_name || u.nickname || u.username ]]</a></span>
                         <span class="spacer">
-                            <button class="btn-mini btn-secondary" @click="removeFriend(u.username)" :disabled="busy">삭제</button>
+                            <button class="btn-mini btn-secondary" @click="removeFriend(u.nickname)" :disabled="busy">삭제</button>
                         </span>
                     </div>
                 </div>
@@ -146,9 +149,13 @@
 
         <div class="section" v-if="isOwner && activeTab === 'courses'">
             <div>
-                <div class="section-title">내가 저장한 코스</div>
-                <div v-if="savedCourses.length" class="place-grid">
-                    <div class="place-card course-card" v-for="c in savedCourses" :key="c.id" @click="openSavedCourse(c.id)">
+                <div class="section-title">내 코스</div>
+                <div class="course-subtabs">
+                    <button class="course-subtab" :class="{ active: courseTab === 'liked' }" @click="courseTab = 'liked'">내가 좋아요한 코스</button>
+                    <button class="course-subtab" :class="{ active: courseTab === 'created' }" @click="courseTab = 'created'">내가 직접 만든 코스</button>
+                </div>
+                <div v-if="displayedCourses.length" class="place-grid">
+                    <div class="place-card course-card" v-for="c in displayedCourses" :key="courseTab + '-' + c.id" @click="openDisplayedCourse(c.id)">
                         <h4>[[ c.llm_title ]]</h4>
                         <div class="addr">[[ c.llm_description ]]</div>
                         <div class="course-meta">

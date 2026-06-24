@@ -7,6 +7,7 @@ import requests
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.core import signing
+from django.db import IntegrityError
 from django.urls import reverse
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -44,9 +45,71 @@ def check_username(request):
     })
 
 
+def _nickname_exists(nickname, exclude_user=None):
+    qs = get_user_model().objects.filter(nickname__iexact=nickname)
+    if exclude_user:
+        qs = qs.exclude(id=exclude_user.id)
+    return qs.exists()
+
+
+def _needs_nickname(user):
+    nickname = (getattr(user, 'nickname', '') or '').strip()
+    if not nickname:
+        return True
+    generic_names = {
+        'Kakao 사용자', 'Google 사용자',
+        'Kakao ?ъ슜??', 'Google ?ъ슜??',
+    }
+    return user.username.startswith(('kakao_', 'google_')) and (
+        nickname in generic_names or nickname == (user.status or '').strip()
+    )
+
+
+@api_view(['GET'])
+def check_nickname(request):
+    nickname = (request.GET.get('nickname') or '').strip()
+    if not nickname:
+        return Response({"error": "닉네임을 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user = get_current_user(request)
+    exists = _nickname_exists(nickname, exclude_user=user)
+    return Response({
+        "nickname": nickname,
+        "available": not exists,
+        "message": "이미 사용 중인 닉네임입니다." if exists else "사용 가능한 닉네임입니다."
+    })
+
+
+@api_view(['POST'])
+def set_nickname(request):
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    nickname = (request.data.get('nickname') or '').strip()
+    if not nickname:
+        return Response({"error": "닉네임을 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST)
+    if _nickname_exists(nickname, exclude_user=user):
+        return Response({"error": "이미 사용 중인 닉네임입니다."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user.nickname = nickname
+    try:
+        user.save(update_fields=['nickname'])
+    except IntegrityError:
+        return Response({"error": "이미 사용 중인 닉네임입니다."}, status=status.HTTP_400_BAD_REQUEST)
+
+    request.session.pop('needs_nickname', None)
+    return Response({
+        "message": "닉네임이 설정되었습니다.",
+        "user": serialize_user(user),
+        "csrf_token": get_token(request)
+    })
+
+
 @api_view(['POST'])
 def signup_view(request):
-    username = request.data.get('username')
+    username = (request.data.get('username') or '').strip()
+    nickname = (request.data.get('nickname') or '').strip()
     password = request.data.get('password')
     password_confirm = request.data.get('password_confirm')
     email = request.data.get('email', '')
@@ -54,8 +117,8 @@ def signup_view(request):
     last_name = request.data.get('last_name', '')
     first_name = request.data.get('first_name', '')
 
-    if not username or not password or not password_confirm:
-        return Response({"error": "아이디, 비밀번호, 비밀번호 확인이 모두 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
+    if not username or not nickname or not password or not password_confirm:
+        return Response({"error": "아이디, 닉네임, 비밀번호, 비밀번호 확인은 모두 필수입니다."}, status=status.HTTP_400_BAD_REQUEST)
 
     if password != password_confirm:
         return Response({"error": "비밀번호가 일치하지 않습니다."}, status=status.HTTP_400_BAD_REQUEST)
@@ -64,9 +127,13 @@ def signup_view(request):
     if User.objects.filter(username=username).exists():
         return Response({"error": "이미 존재하는 아이디입니다."}, status=status.HTTP_400_BAD_REQUEST)
 
+    if _nickname_exists(nickname):
+        return Response({"error": "이미 사용 중인 닉네임입니다."}, status=status.HTTP_400_BAD_REQUEST)
+
     try:
         user = User.objects.create_user(
             username=username,
+            nickname=nickname,
             password=password,
             email=email,
             status=status_msg,
@@ -80,6 +147,8 @@ def signup_view(request):
             "user": serialize_user(user),
             "csrf_token": get_token(request)
         }, status=status.HTTP_201_CREATED)
+    except IntegrityError:
+        return Response({"error": "이미 사용 중인 닉네임입니다."}, status=status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -95,6 +164,7 @@ def current_user(request):
             "user": None,
             "active_group": None,
             "solo": False,
+            "needs_nickname": False,
             "authenticated": False
         })
 
@@ -119,6 +189,7 @@ def current_user(request):
             "type": active_group.type
         } if active_group else None,
         "solo": solo_mode and not active_group,
+        "needs_nickname": _needs_nickname(user) or bool(request.session.get('needs_nickname')),
         "authenticated": request.user.is_authenticated
     })
 
@@ -201,6 +272,15 @@ def _friend_state(viewer, target):
     return "friend" if Friend.is_friend(viewer, target) else "none"
 
 
+def _get_user_by_nickname_or_username(identifier):
+    User = get_user_model()
+    identifier = (identifier or '').strip()
+    try:
+        return User.objects.get(nickname__iexact=identifier)
+    except User.DoesNotExist:
+        return get_object_or_404(User, username=identifier)
+
+
 @api_view(['GET'])
 def user_profile(request, username):
     """대상 유저의 프로필 + 현재 로그인 유저와의 관계 정보"""
@@ -263,8 +343,8 @@ def user_search(request):
 
     User = get_user_model()
     matches = User.objects.filter(
-        username__icontains=query
-    ).exclude(id=viewer.id).order_by('username')[:10]
+        nickname__icontains=query
+    ).exclude(id=viewer.id).order_by('nickname', 'username')[:10]
 
     results = []
     for target in matches:
@@ -296,12 +376,11 @@ def friend_add(request):
     if not viewer:
         return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
 
-    username = request.data.get('username')
-    if not username:
+    identifier = request.data.get('nickname') or request.data.get('username')
+    if not identifier:
         return Response({"error": "username이 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
 
-    User = get_user_model()
-    target = get_object_or_404(User, username=username)
+    target = _get_user_by_nickname_or_username(identifier)
 
     if target.id == viewer.id:
         return Response({"error": "자기 자신은 친구로 추가할 수 없습니다."}, status=status.HTTP_400_BAD_REQUEST)
@@ -319,12 +398,11 @@ def friend_remove(request):
     if not viewer:
         return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
 
-    username = request.data.get('username')
-    if not username:
+    identifier = request.data.get('nickname') or request.data.get('username')
+    if not identifier:
         return Response({"error": "username이 필요합니다."}, status=status.HTTP_400_BAD_REQUEST)
 
-    User = get_user_model()
-    target = get_object_or_404(User, username=username)
+    target = _get_user_by_nickname_or_username(identifier)
 
     Friend.objects.filter(owner=viewer, friend=target).delete()
     return Response({"message": "친구를 삭제했습니다."})
@@ -350,9 +428,13 @@ def social_error_redirect(provider, detail=''):
 
 
 def serialize_user(user):
+    nickname = user.nickname or ''
+    display_name = nickname or user.first_name or user.username
     return {
         "id": user.id,
         "username": user.username,
+        "nickname": nickname,
+        "display_name": display_name,
         "status": user.status,
         "total_points": user.total_points
     }
@@ -365,7 +447,8 @@ def finish_social_login(request, provider, social_id, email='', nickname=''):
         username=username,
         defaults={
             'email': email,
-            'status': nickname or f'{provider.capitalize()} 사용자'
+            'nickname': None,
+            'status': f'{provider.capitalize()} 사용자'
         }
     )
     if created:
@@ -373,6 +456,8 @@ def finish_social_login(request, provider, social_id, email='', nickname=''):
         user.save(update_fields=['password'])
 
     login(request, user)
+    if _needs_nickname(user):
+        request.session['needs_nickname'] = True
 
     member = GroupMember.objects.filter(user=user, status=GroupMember.STATUS_ACCEPTED).first()
     if member and not request.session.get('active_group_id'):

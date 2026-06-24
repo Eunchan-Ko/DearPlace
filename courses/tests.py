@@ -115,3 +115,70 @@ class GenerateCoursePersonalizedTests(TestCase):
         self.assertEqual(Course.objects.count(), 0)
         self.assertEqual(CourseDetail.objects.count(), 0)
         mock_ai.assert_not_called()  # 후보 0개면 LLM 호출 자체가 없어야 한다
+class CourseVisibilityTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username='owner', password='pw12345!')
+        self.other = User.objects.create_user(username='other', password='pw12345!')
+        self.course = Course.objects.create(
+            creator=self.owner,
+            llm_title='private test course',
+            llm_description='private description',
+            is_public=False,
+        )
+        self.course.saved_by.add(self.owner)
+        self.url = reverse('courses:get_course_detail', kwargs={'course_id': self.course.id})
+
+    def test_private_course_detail_is_owner_only(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 403)
+
+        self.client.force_login(self.other)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 403)
+
+        self.client.force_login(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+
+
+class CourseLikeTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username='owner2', password='pw12345!')
+        self.other = User.objects.create_user(username='other2', password='pw12345!')
+        self.course = Course.objects.create(
+            creator=self.owner,
+            llm_title='public course',
+            llm_description='public description',
+            is_public=True,
+        )
+        self.like_url = reverse('courses:toggle_course_like', kwargs={'course_id': self.course.id})
+
+    def test_like_toggle_updates_count_and_saved_list(self):
+        self.client.force_login(self.other)
+
+        response = self.client.post(self.like_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['is_liked'])
+        self.assertEqual(response.json()['like_count'], 1)
+        self.assertTrue(self.course.saved_by.filter(id=self.other.id).exists())
+
+        saved_response = self.client.get(reverse('courses:get_saved_courses'))
+        self.assertEqual(saved_response.status_code, 200)
+        self.assertEqual([course['id'] for course in saved_response.json()], [self.course.id])
+
+        response = self.client.post(self.like_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['is_liked'])
+        self.assertEqual(response.json()['like_count'], 0)
+
+    def test_created_courses_are_separate_from_liked_courses(self):
+        self.course.saved_by.add(self.owner)
+        self.client.force_login(self.owner)
+
+        created_response = self.client.get(reverse('courses:get_created_courses'))
+        liked_response = self.client.get(reverse('courses:get_saved_courses'))
+
+        self.assertEqual(created_response.status_code, 200)
+        self.assertEqual(liked_response.status_code, 200)
+        self.assertEqual([course['id'] for course in created_response.json()], [self.course.id])
+        self.assertEqual(liked_response.json(), [])

@@ -48,6 +48,22 @@ gms_headers = {
     "Accept": "application/json",
 }
 
+
+def _as_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ('1', 'true', 'yes', 'on')
+    return bool(value)
+
+
+def _can_view_course(course, user):
+    if course.is_public:
+        return True
+    if not user:
+        return False
+    return course.creator_id == user.id or course.saved_by.filter(id=user.id).exists()
+
 # 1. HTML Page Renderer
 def course_detail_page(request, course_id):
     kakao_js_key = getattr(settings, 'KAKAO_JS_KEY', '')
@@ -64,9 +80,11 @@ def get_course_detail(request, course_id):
         course = Course.objects.get(id=course_id)
     except Course.DoesNotExist:
         return Response({"error": "존재하지 않는 코스입니다."}, status=status.HTTP_404_NOT_FOUND)
-    serializer = CourseSerializer(course)
-    data = serializer.data
     user = get_current_user(request)
+    if not _can_view_course(course, user):
+        return Response({"error": "비공개 코스는 저장한 본인만 확인할 수 있습니다."}, status=status.HTTP_403_FORBIDDEN)
+    serializer = CourseSerializer(course, context={'user': user})
+    data = serializer.data
     data["can_edit"] = bool(user and course.creator_id == user.id)
     data["is_saved"] = bool(user and course.saved_by.filter(id=user.id).exists())
     return Response(data)
@@ -75,8 +93,9 @@ def get_course_detail(request, course_id):
 # 2.5 Get Popular Courses API [NEW]
 @api_view(['GET'])
 def get_popular_courses(request):
+    user = get_current_user(request)
     courses = Course.objects.filter(is_public=True).order_by('-id')[:12]
-    serializer = CourseSerializer(courses, many=True)
+    serializer = CourseSerializer(courses, many=True, context={'user': user})
     return Response(serializer.data)
 
 
@@ -85,9 +104,44 @@ def get_saved_courses(request):
     user = get_current_user(request)
     if not user:
         return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
-    courses = Course.objects.filter(saved_by=user).order_by('-created_at')
-    serializer = CourseSerializer(courses, many=True)
+    courses = Course.objects.filter(saved_by=user).exclude(creator=user).order_by('-created_at')
+    serializer = CourseSerializer(courses, many=True, context={'user': user})
     return Response(serializer.data)
+
+
+@api_view(['GET'])
+def get_created_courses(request):
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "濡쒓렇?몄씠 ?꾩슂?⑸땲??"}, status=status.HTTP_401_UNAUTHORIZED)
+    courses = Course.objects.filter(creator=user).order_by('-created_at')
+    serializer = CourseSerializer(courses, many=True, context={'user': user})
+    return Response(serializer.data)
+
+
+@api_view(['POST'])
+def toggle_course_like(request, course_id):
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "濡쒓렇?몄씠 ?꾩슂?⑸땲??"}, status=status.HTTP_401_UNAUTHORIZED)
+    try:
+        course = Course.objects.get(id=course_id)
+    except Course.DoesNotExist:
+        return Response({"error": "肄붿뒪瑜?李얠쓣 ???놁뒿?덈떎."}, status=status.HTTP_404_NOT_FOUND)
+    if not _can_view_course(course, user):
+        return Response({"error": "??肄붿뒪瑜?醫뗭븘???좏븷 沅뚰븳???놁뒿?덈떎."}, status=status.HTTP_403_FORBIDDEN)
+
+    if course.saved_by.filter(id=user.id).exists():
+        course.saved_by.remove(user)
+        is_liked = False
+    else:
+        course.saved_by.add(user)
+        is_liked = True
+
+    return Response({
+        "is_liked": is_liked,
+        "like_count": course.saved_by.count()
+    })
 
 
 def clone_course_for_user(source_course, user):
@@ -114,7 +168,6 @@ def clone_course_for_user(source_course, user):
             travel_time_from_prev=travel_time
         )
         prev_place = detail.place
-    new_course.saved_by.add(user)
     return new_course
 
 
@@ -135,7 +188,7 @@ def clone_course(request, course_id):
     if not can_copy:
         return Response({"error": "이 코스를 저장할 권한이 없습니다."}, status=status.HTTP_403_FORBIDDEN)
     new_course = clone_course_for_user(source_course, user)
-    return Response(CourseSerializer(new_course).data, status=status.HTTP_201_CREATED)
+    return Response(CourseSerializer(new_course, context={'user': user}).data, status=status.HTTP_201_CREATED)
 
 
 # 3. Update Course Steps and Recalculate Route API
@@ -160,13 +213,10 @@ def update_course(request, course_id):
     _rebuild_course_details(course, places_ids)
 
     if 'is_public' in request.data:
-        course.is_public = bool(request.data.get('is_public'))
+        course.is_public = _as_bool(request.data.get('is_public'))
     course.save()
-    if user:
-        course.saved_by.add(user)
-
     # Refresh course details serializer
-    serializer = CourseSerializer(course)
+    serializer = CourseSerializer(course, context={'user': user})
     return Response({
         "message": "코스가 성공적으로 수정되었습니다.",
         "course": serializer.data
@@ -892,11 +942,8 @@ def generate_course_personalized(request):
         group=group,
         llm_title=title,
         llm_description=description,
-        is_public=bool(request.data.get('is_public', False))
+        is_public=_as_bool(request.data.get('is_public', False))
     )
-    if user:
-        course.saved_by.add(user)
-
     course_list = []
     prev_place = None
     for i, place in enumerate(final_places):
@@ -1042,11 +1089,8 @@ def generate_course(request):
         theme=theme_obj,
         llm_title=f"{region} 일반 추천 코스",
         llm_description="일반적으로 추천하는 코스입니다.",
-        is_public=bool(request.data.get('is_public', False))
+        is_public=_as_bool(request.data.get('is_public', False))
     )
-    if user:
-        course_instance.saved_by.add(user)
-    
     for c_step in course_list:
         CourseDetail.objects.create(
             course=course_instance,

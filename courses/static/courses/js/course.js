@@ -80,6 +80,11 @@ createApp({
             // AI 다음 장소 추천
             recommending: false,
             nextSuggestions: [],
+            // 저장 결과 모달
+            showSaveResultModal: false,
+            saveResultTitle: '',
+            saveResultMessage: '',
+            saveResultOk: true,
             
             // Reviews form
             reviewRating: 5,
@@ -540,10 +545,16 @@ createApp({
                 this.isPublicCourse = Boolean(data.course.is_public);
                 this.isModified = false;
                 this.updateMap();
-                alert("동선 변경사항이 성공적으로 저장되었습니다!");
+                this.saveResultOk = true;
+                this.saveResultTitle = '동선 저장 완료';
+                this.saveResultMessage = '변경한 코스 동선이 저장되었습니다.';
+                this.showSaveResultModal = true;
             })
             .catch(err => {
-                alert("저장하는 동안 문제가 발생했습니다.");
+                this.saveResultOk = false;
+                this.saveResultTitle = '저장 실패';
+                this.saveResultMessage = '저장하는 동안 문제가 발생했습니다. 잠시 후 다시 시도해주세요.';
+                this.showSaveResultModal = true;
                 console.error(err);
             })
             .finally(() => {
@@ -640,6 +651,35 @@ createApp({
                 theme: this.course.theme ? this.course.theme.name : 'default'
             });
             window.location.href = `/search/?${params.toString()}`;
+        },
+        toggleCourseLike() {
+            if (!this.authenticated) {
+                this.showLoginModal = true;
+                return;
+            }
+            if (!this.course) return;
+            fetch(`/api/courses/${this.course.id}/like/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken()
+                },
+                body: JSON.stringify({})
+            })
+            .then(res => {
+                if (res.ok) return res.json();
+                return res.json()
+                    .catch(() => { throw new Error("좋아요 처리에 실패했습니다."); })
+                    .then(e => { throw new Error(e.error || "좋아요 처리에 실패했습니다."); });
+            })
+            .then(data => {
+                this.course.is_liked = data.is_liked;
+                this.course.like_count = data.like_count;
+            })
+            .catch(err => {
+                alert(err.message || "좋아요 처리에 실패했습니다.");
+                console.error(err);
+            });
         },
         getCsrfToken() {
             if (this.csrfToken) return this.csrfToken;
