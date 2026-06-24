@@ -3,6 +3,7 @@ import json
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from unittest.mock import patch
 
 class AccountsAuthTests(TestCase):
     def setUp(self):
@@ -48,6 +49,61 @@ class AccountsAuthTests(TestCase):
         self.assertEqual(response.json().get('user', {}).get('username'), 'testuser')
         self.assertTrue(response.json().get('authenticated'))
 
+    def test_duplicate_nickname_is_rejected(self):
+        User = get_user_model()
+        User.objects.create_user(username='nickowner', password='password123', nickname='같은닉네임')
+
+        response = self.client.post(
+            reverse('accounts:signup'),
+            data=json.dumps({
+                'username': 'newuser',
+                'nickname': '같은닉네임',
+                'password': 'password123',
+                'password_confirm': 'password123'
+            }),
+            content_type='application/json'
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_friend_can_be_added_by_nickname(self):
+        User = get_user_model()
+        owner = User.objects.create_user(username='owner', password='password123', nickname='오너')
+        User.objects.create_user(username='frienduser', password='password123', nickname='친구닉')
+        self.client.force_login(owner)
+
+        response = self.client.post(
+            reverse('accounts:friend_add'),
+            data=json.dumps({'nickname': '친구닉'}),
+            content_type='application/json'
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+    @patch('accounts.views.load_signed_state', return_value={'provider': 'google', 'next': '/'})
+    @patch('accounts.views.requests.get')
+    @patch('accounts.views.requests.post')
+    @override_settings(
+        GOOGLE_CLIENT_ID='google-client-id',
+        GOOGLE_CLIENT_SECRET='google-client-secret',
+        GOOGLE_REDIRECT_URI='http://testserver/api/users/social-login/google/'
+    )
+    def test_social_login_requires_nickname_setup(self, mock_post, mock_get, mock_state):
+        mock_post.return_value.raise_for_status.return_value = None
+        mock_post.return_value.json.return_value = {'access_token': 'token'}
+        mock_get.return_value.raise_for_status.return_value = None
+        mock_get.return_value.json.return_value = {
+            'id': 'social-id',
+            'email': 'social@example.com',
+            'name': 'Provider Name'
+        }
+
+        response = self.client.get(reverse('accounts:social_login', kwargs={'provider': 'google'}), {'code': 'abc', 'state': 'signed'})
+        self.assertEqual(response.status_code, 302)
+
+        current = self.client.get(reverse('accounts:current_user'))
+        self.assertTrue(current.json().get('needs_nickname'))
+
     def test_signup_response_token_can_logout_with_csrf_checks(self):
         client = Client(enforce_csrf_checks=True)
         client.get(reverse('places:landing'))
@@ -57,6 +113,7 @@ class AccountsAuthTests(TestCase):
             reverse('accounts:signup'),
             data=json.dumps({
                 'username': 'csrfuser',
+                'nickname': 'CSRF 닉네임',
                 'password': 'password123',
                 'password_confirm': 'password123'
             }),

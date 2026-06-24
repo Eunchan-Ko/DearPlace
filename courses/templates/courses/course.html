@@ -42,7 +42,7 @@
                     <span class="user-avatar-mini">👤</span>
                     <span class="mypage-copy">
                         <span class="mypage-label">마이페이지</span>
-                        <span class="mypage-username">[[ user.username ]]</span>
+                        <span class="mypage-username">[[ user.display_name || user.nickname || user.username ]]</span>
                     </span>
                     <span class="header-tag points-pill">[[ user.total_points ]]p</span>
                 </a>
@@ -67,6 +67,22 @@
                     </div>
                     <h2 class="course-title-text">[[ course.llm_title ]]</h2>
                     <p class="course-desc-text">[[ course.llm_description ]]</p>
+                    <div class="summary-like-row">
+                        <button type="button"
+                                class="course-like-btn"
+                                :class="{ active: course.is_liked }"
+                                @click="toggleCourseLike"
+                                :aria-pressed="course.is_liked ? 'true' : 'false'"
+                                :title="course.is_liked ? '좋아요 취소' : '좋아요'">
+                            <span class="like-heart">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 20.5c-.34 0-.67-.12-.93-.34C6.62 16.36 3.5 13.2 3.5 9.4 3.5 6.9 5.42 5 7.85 5c1.4 0 2.74.66 3.6 1.72l.55.68.55-.68A4.6 4.6 0 0 1 16.15 5C18.58 5 20.5 6.9 20.5 9.4c0 3.8-3.12 6.96-7.57 10.76-.26.22-.59.34-.93.34z"/>
+                                </svg>
+                            </span>
+                            <span class="like-text">좋아요</span>
+                            <span class="like-count">[[ course.like_count || 0 ]]</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Timeline of stages -->
@@ -189,6 +205,20 @@
                 <div id="map" class="map-canvas"></div>
             </div>
 
+        </div>
+
+        <!-- Save Result Modal -->
+        <div class="modal-overlay" v-if="showSaveResultModal" @click.self="showSaveResultModal = false">
+            <div class="modal-content fade-in save-result-modal">
+                <div class="save-result-icon" :class="{ error: !saveResultOk }">
+                    [[ saveResultOk ? '✓' : '!' ]]
+                </div>
+                <h3 class="modal-title">[[ saveResultTitle ]]</h3>
+                <p class="modal-desc">[[ saveResultMessage ]]</p>
+                <div class="modal-actions single">
+                    <button class="btn btn-primary" @click="showSaveResultModal = false">확인</button>
+                </div>
+            </div>
         </div>
 
         <!-- Login Modal -->

@@ -42,7 +42,7 @@
                     <span class="user-avatar-mini">👤</span>
                     <span class="mypage-copy">
                         <span class="mypage-label">마이페이지</span>
-                        <span class="mypage-username">[[ user.username ]]</span>
+                        <span class="mypage-username">[[ user.display_name || user.nickname || user.username ]]</span>
                     </span>
                     <span class="header-tag points-pill">[[ user.total_points ]]p</span>
                 </a>
@@ -222,6 +222,24 @@
                 </div>
             </div>
 
+        </div>
+
+        <!-- Social Nickname Setup Modal -->
+        <div class="modal-overlay" v-if="showNicknameModal">
+            <div class="modal-content fade-in" style="max-width: 420px;">
+                <h3 class="modal-title">닉네임 설정</h3>
+                <p class="modal-desc">DearPlace에서 사용할 고유 닉네임을 입력해주세요.</p>
+                <div class="input-group" style="margin-top: 1rem;">
+                    <label>닉네임</label>
+                    <input type="text" v-model="nicknameSetup" placeholder="닉네임을 입력하세요" @keyup.enter="saveNickname">
+                </div>
+                <div v-if="nicknameSetupError" style="color: #d32f2f; margin-top: 0.75rem; font-size: 0.95rem;">[[ nicknameSetupError ]]</div>
+                <div class="modal-actions" style="margin-top: 1.5rem; justify-content: flex-end;">
+                    <button class="btn btn-primary" @click="saveNickname" :disabled="savingNickname">
+                        [[ savingNickname ? '저장 중...' : '저장하기' ]]
+                    </button>
+                </div>
+            </div>
         </div>
 
         <!-- Login Modal -->

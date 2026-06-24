@@ -11,6 +11,8 @@ urlpatterns = [
     path('api/users/switch/', views.switch_user, name='switch_user'),
     path('api/users/signup/', views.signup_view, name='signup'),
     path('api/users/check-username/', views.check_username, name='check_username'),
+    path('api/users/check-nickname/', views.check_nickname, name='check_nickname'),
+    path('api/users/nickname/', views.set_nickname, name='set_nickname'),
     path('api/users/social-login/<str:provider>/', views.social_login_view, name='social_login'),
     # 마이페이지 & 친구 API
     path('api/users/search/', views.user_search, name='user_search'),

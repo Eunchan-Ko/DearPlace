@@ -42,7 +42,7 @@
                     <span class="user-avatar-mini">👤</span>
                     <span class="mypage-copy">
                         <span class="mypage-label">마이페이지</span>
-                        <span class="mypage-username">[[ user.username ]]</span>
+                        <span class="mypage-username">[[ user.display_name || user.nickname || user.username ]]</span>
                     </span>
                     <span class="header-tag points-pill">[[ user.total_points ]]p</span>
                 </a>
@@ -147,7 +147,15 @@
                     <p class="popular-desc">[[ c.llm_description ]]</p>
                     <div class="popular-meta">
                         <span>[[ c.details ? c.details.length : 0 ]]곳</span>
-                        <span>[[ c.creator_username || 'DearPlace' ]]</span>
+                        <span>[[ c.creator_display_name || c.creator_username || 'DearPlace' ]]</span>
+                        <button type="button"
+                                class="popular-like-btn"
+                                :class="{ active: c.is_liked }"
+                                @click.stop="toggleCourseLike(c)"
+                                :title="c.is_liked ? '좋아요 취소' : '좋아요'">
+                            <span class="like-icon">👍</span>
+                            <strong>[[ c.like_count || 0 ]]</strong>
+                        </button>
                     </div>
                 </article>
             </div>
@@ -186,8 +194,58 @@
                 <div v-if="aiStep === 2" class="survey-step">
                     <h3 class="modal-title">몇 시에 사람들과 만나나요?</h3>
                     <p class="modal-desc">만나는 시간에 맞춰 코스를 구성해 드려요.</p>
-                    <div class="input-group">
-                        <input type="time" v-model="meetingTime">
+                    <div class="time-picker-card refined-time-picker">
+                        <label class="time-picker-label">만나는 시간</label>
+                        <button type="button"
+                                class="time-trigger"
+                                :class="{ placeholder: !meetingTime, open: showTimeMenu }"
+                                @click.stop="toggleTimeMenu">
+                            <span class="time-trigger-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9"/>
+                                    <path d="M12 7v5l3.2 1.8"/>
+                                </svg>
+                            </span>
+                            <span class="time-trigger-text">[[ meetingTime ? formatMeetingTime(meetingTime) : '시간을 선택하세요' ]]</span>
+                            <span class="time-trigger-caret" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M6 9l6 6 6-6"/>
+                                </svg>
+                            </span>
+                        </button>
+                        <div class="time-menu" v-if="showTimeMenu" ref="timeMenu" @click.stop>
+                            <div class="time-period-toggle">
+                                <button type="button" :class="{ active: pickPeriod === 'AM' }" @click="setPeriod('AM')">오전</button>
+                                <button type="button" :class="{ active: pickPeriod === 'PM' }" @click="setPeriod('PM')">오후</button>
+                            </div>
+                            <div class="time-columns">
+                                <div class="time-col">
+                                    <span class="time-col-label">시</span>
+                                    <div class="time-col-scroll">
+                                        <button type="button"
+                                                class="time-cell"
+                                                v-for="h in hours12"
+                                                :key="'h' + h"
+                                                :class="{ active: pickHour12 === h }"
+                                                @click="setHour(h)">[[ h ]]</button>
+                                    </div>
+                                </div>
+                                <div class="time-col">
+                                    <span class="time-col-label">분</span>
+                                    <div class="time-col-scroll">
+                                        <button type="button"
+                                                class="time-cell"
+                                                v-for="m in minuteSteps"
+                                                :key="'m' + m"
+                                                :class="{ active: pickMinute === m }"
+                                                @click="setMinute(m)">[[ String(m).padStart(2, '0') ]]</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="time-menu-preview">[[ pickPreview ]]</div>
+                            <button type="button" class="time-confirm" @click="showTimeMenu = false">확인</button>
+                        </div>
+                        <p class="time-picker-hint">선택한 시간 이후로 식사와 이동 동선을 맞춰 추천합니다.</p>
                     </div>
                 </div>
 
@@ -232,6 +290,13 @@
                             <span>[[ pt ]]</span>
                         </div>
                     </div>
+                    <label class="landing-public-toggle">
+                        <input type="checkbox" v-model="isPublicCourse">
+                        <span>
+                            <strong>인기 코스에 공개</strong>
+                            <small>체크하지 않으면 마이페이지의 내가 직접 만든 코스에서만 볼 수 있어요.</small>
+                        </span>
+                    </label>
                 </div>
 
                 <!-- 네비게이션 -->
@@ -248,6 +313,22 @@
                     </button>
                 </div>
                 </template>
+            </div>
+        </div>
+
+        <!-- Course Created Modal -->
+        <div class="modal-overlay" v-if="showCourseCompleteModal" @click.self="showCourseCompleteModal = false">
+            <div class="modal-content fade-in course-complete-modal">
+                <div class="complete-icon">✓</div>
+                <h3 class="modal-title">코스 생성 완료</h3>
+                <p class="modal-desc">
+                    <strong>[[ generatedCourseTitle ]]</strong><br>
+                    [[ isPublicCourse ? '인기 코스에 공개되었어요.' : '비공개로 저장되어 마이페이지에서만 확인할 수 있어요.' ]]
+                </p>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" @click="showCourseCompleteModal = false">닫기</button>
+                    <button class="btn btn-primary" @click="goToGeneratedCourse">코스 확인하기</button>
+                </div>
             </div>
         </div>
 
@@ -275,6 +356,24 @@
 
                 <div class="modal-actions" style="margin-top: 1.5rem; display: flex; justify-content: flex-end;">
                     <button class="btn btn-secondary" @click="showPopularModal = false" style="width: 100px;">닫기</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Social Nickname Setup Modal -->
+        <div class="modal-overlay" v-if="showNicknameModal">
+            <div class="modal-content fade-in" style="max-width: 420px;">
+                <h3 class="modal-title">닉네임 설정</h3>
+                <p class="modal-desc">DearPlace에서 사용할 고유 닉네임을 입력해주세요.</p>
+                <div class="input-group" style="margin-top: 1rem;">
+                    <label>닉네임</label>
+                    <input type="text" v-model="nicknameSetup" placeholder="닉네임을 입력하세요" @keyup.enter="saveNickname">
+                </div>
+                <div v-if="nicknameSetupError" style="color: #d32f2f; margin-top: 0.75rem; font-size: 0.95rem;">[[ nicknameSetupError ]]</div>
+                <div class="modal-actions" style="margin-top: 1.5rem; justify-content: flex-end;">
+                    <button class="btn btn-primary" @click="saveNickname" :disabled="savingNickname">
+                        [[ savingNickname ? '저장 중...' : '저장하기' ]]
+                    </button>
                 </div>
             </div>
         </div>
@@ -334,6 +433,14 @@
                             <button class="btn btn-secondary" style="white-space: nowrap; padding: 0 1rem;" @click="checkUsername" :disabled="checkingUsername">중복확인</button>
                         </div>
                         <div v-if="signupUsernameMessage" :style="{ color: usernameChecked ? '#2e7d32' : '#d32f2f', marginTop: '0.4rem', fontSize: '0.85rem' }">[[ signupUsernameMessage ]]</div>
+                    </div>
+                    <div class="input-group" style="margin-top: 0.75rem;">
+                        <label>닉네임</label>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <input type="text" v-model="signupNickname" placeholder="화면에 표시될 닉네임을 입력하세요" style="flex: 1;">
+                            <button class="btn btn-secondary" style="white-space: nowrap; padding: 0 1rem;" @click="checkNickname" :disabled="checkingNickname">중복확인</button>
+                        </div>
+                        <div v-if="signupNicknameMessage" :style="{ color: nicknameChecked ? '#2e7d32' : '#d32f2f', marginTop: '0.4rem', fontSize: '0.85rem' }">[[ signupNicknameMessage ]]</div>
                     </div>
                     <div style="display: flex; gap: 0.75rem; margin-top: 0.75rem;">
                         <div class="input-group" style="flex: 1;">
@@ -420,7 +527,7 @@
                             <div v-if="friendsList.length" style="max-height: 120px; overflow-y: auto;">
                                 <label v-for="f in friendsList" :key="f.id" style="display:flex; align-items:center; gap:0.5rem; padding:0.25rem 0.1rem; cursor:pointer; font-size:0.9rem;">
                                     <input type="checkbox" :checked="existingInviteSelected.includes(f.username)" @change="toggleExistingInvitee(f.username)">
-                                    <span>[[ f.username ]]</span>
+                                    <span>[[ f.display_name || f.nickname || f.username ]]</span>
                                 </label>
                                 <button class="btn-mini btn-primary" style="margin-top:0.5rem;" :disabled="!existingInviteSelected.length" @click="inviteToGroup(g.id)">선택한 친구 초대하기</button>
                             </div>
@@ -461,7 +568,7 @@
                     <div v-if="friendsList.length" style="max-height: 140px; overflow-y: auto; border: 1px solid #eee; border-radius: 10px; padding: 0.5rem;">
                         <label v-for="f in friendsList" :key="f.id" style="display:flex; align-items:center; gap:0.5rem; padding:0.3rem 0.2rem; cursor:pointer; font-size:0.9rem;">
                             <input type="checkbox" :checked="selectedInvitees.includes(f.username)" @change="toggleInvitee(f.username)">
-                            <span>[[ f.username ]]</span>
+                            <span>[[ f.display_name || f.nickname || f.username ]]</span>
                         </label>
                     </div>
                     <p v-else style="font-size:0.8rem; color:var(--text-secondary); margin:0;">초대할 친구가 없습니다. 마이페이지에서 친구를 먼저 추가하세요.</p>

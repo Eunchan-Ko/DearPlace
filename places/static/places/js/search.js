@@ -189,7 +189,9 @@ createApp({
             groupPlaces: [], showGroupPlaces: true,
             categories: ['음식점', '카페', '요리주점', '전시', '액티비티'], searchCategory: '', showReSearchBtn: false,
             map: null, markers: [], customOverlays: [], generating: false,
-            isMobile: false, bottomSheetHeight: 0
+            isMobile: false, bottomSheetHeight: 0,
+            needsNickname: false, showNicknameModal: false,
+            nicknameSetup: '', nicknameSetupError: '', savingNickname: false
         };
     },
     mounted() {
@@ -246,6 +248,8 @@ createApp({
                 const data = await fetchCurrentUser();
                 this.user = data.user;
                 this.authenticated = data.authenticated;
+                this.needsNickname = Boolean(data.needs_nickname);
+                this.showNicknameModal = this.authenticated && this.needsNickname;
                 if (this.authenticated) {
                     this.loadHearts();
                     this.loadGroupHearts();
@@ -255,6 +259,39 @@ createApp({
                     this.updateMarkers(true);
                 }
             } catch(e) { console.error("Error loading user data:", e); }
+        },
+        async saveNickname() {
+            this.nicknameSetupError = '';
+            const nickname = this.nicknameSetup.trim();
+            if (!nickname) {
+                this.nicknameSetupError = '닉네임을 입력해주세요.';
+                return;
+            }
+            this.savingNickname = true;
+            try {
+                const res = await fetch('/api/users/nickname/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({ nickname })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.error || '닉네임 설정에 실패했습니다.');
+                }
+                this.setCsrfToken(data.csrf_token);
+                this.user = data.user;
+                this.needsNickname = false;
+                this.showNicknameModal = false;
+                this.nicknameSetup = '';
+                this.loadUserData();
+            } catch (err) {
+                this.nicknameSetupError = err.message;
+            } finally {
+                this.savingNickname = false;
+            }
         },
         async loadHearts() {
             try {
@@ -757,7 +794,8 @@ createApp({
             
             const requestBody = {
                 region: selectedRegion,
-                theme: this.theme
+                theme: this.theme,
+                is_public: false
             };
             if (this.pinnedPlaces.length > 0) requestBody.liked_places = this.pinnedPlaces;
             

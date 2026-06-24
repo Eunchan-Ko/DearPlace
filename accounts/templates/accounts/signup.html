@@ -49,6 +49,15 @@
                     <div v-if="signupUsernameMessage" :class="usernameChecked ? 'form-message success' : 'form-message error'">[[ signupUsernameMessage ]]</div>
                 </div>
 
+                <div class="input-group">
+                    <label>닉네임</label>
+                    <div class="inline-field">
+                        <input type="text" v-model="signupNickname" placeholder="화면에 표시될 닉네임을 입력하세요">
+                        <button class="btn btn-secondary" @click="checkNickname" :disabled="checkingNickname">중복확인</button>
+                    </div>
+                    <div v-if="signupNicknameMessage" :class="nicknameChecked ? 'form-message success' : 'form-message error'">[[ signupNicknameMessage ]]</div>
+                </div>
+
                 <div class="name-row">
                     <div class="input-group">
                         <label>성</label>

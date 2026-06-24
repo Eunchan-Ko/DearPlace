@@ -7,6 +7,7 @@ createApp({
     data() {
         return {
             signupUsername: '',
+            signupNickname: '',
             signupLastName: '',
             signupFirstName: '',
             signupPassword: '',
@@ -15,8 +16,11 @@ createApp({
             signupStatus: '',
             signupError: '',
             usernameChecked: false,
+            nicknameChecked: false,
             checkingUsername: false,
+            checkingNickname: false,
             signupUsernameMessage: '',
+            signupNicknameMessage: '',
             csrfToken: ''
         };
     },
@@ -24,6 +28,10 @@ createApp({
         signupUsername() {
             this.usernameChecked = false;
             this.signupUsernameMessage = '';
+        },
+        signupNickname() {
+            this.nicknameChecked = false;
+            this.signupNicknameMessage = '';
         }
     },
     methods: {
@@ -65,14 +73,43 @@ createApp({
                 this.checkingUsername = false;
             }
         },
+        async checkNickname() {
+            this.signupError = '';
+            this.nicknameChecked = false;
+            this.signupNicknameMessage = '';
+            const nickname = this.signupNickname.trim();
+            if (!nickname) {
+                this.signupNicknameMessage = '닉네임을 입력해주세요.';
+                return;
+            }
+            this.checkingNickname = true;
+            try {
+                const res = await fetch(`/api/users/check-nickname/?nickname=${encodeURIComponent(nickname)}`);
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.error || '닉네임 중복확인에 실패했습니다.');
+                }
+                this.nicknameChecked = data.available;
+                this.signupNicknameMessage = data.message;
+            } catch (err) {
+                this.nicknameChecked = false;
+                this.signupNicknameMessage = err.message;
+            } finally {
+                this.checkingNickname = false;
+            }
+        },
         async signup() {
             this.signupError = '';
-            if (!this.signupUsername || !this.signupPassword || !this.signupPasswordConfirm) {
-                this.signupError = '아이디, 비밀번호, 비밀번호 확인이 모두 필요합니다.';
+            if (!this.signupUsername || !this.signupNickname || !this.signupPassword || !this.signupPasswordConfirm) {
+                this.signupError = '아이디, 닉네임, 비밀번호, 비밀번호 확인이 모두 필요합니다.';
                 return;
             }
             if (!this.usernameChecked) {
                 this.signupError = '아이디 중복확인을 진행해주세요.';
+                return;
+            }
+            if (!this.nicknameChecked) {
+                this.signupError = '닉네임 중복확인을 진행해주세요.';
                 return;
             }
             if (this.signupPassword !== this.signupPasswordConfirm) {
@@ -88,6 +125,7 @@ createApp({
                     },
                     body: JSON.stringify({
                         username: this.signupUsername,
+                        nickname: this.signupNickname,
                         password: this.signupPassword,
                         password_confirm: this.signupPasswordConfirm,
                         email: this.signupEmail,
