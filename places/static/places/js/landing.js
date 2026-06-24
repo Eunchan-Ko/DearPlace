@@ -62,6 +62,7 @@ createApp({
             aiLoadingIndex: 0,
             popularCourses: [],
 
+            showEnterModal: false,
             showGroupModal: false,
             showNewGroupModal: false,
             newGroupName: '',
@@ -545,11 +546,44 @@ createApp({
                 this.showLoginModal = true;
                 return;
             }
-            if (!this.activeGroupId) {
-                this.showGroupModal = true;
-                return;
-            }
-            window.location.href = '/search/';
+            // 그룹으로 갈지 혼자 갈지 선택하는 모달을 띄운다
+            this.fetchGroups();
+            this.showEnterModal = true;
+        },
+        enterWithGroup(groupId) {
+            // 그룹을 활성화한 뒤 탐색 페이지로 이동
+            fetch('/api/groups/switch/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken()
+                },
+                body: JSON.stringify({ group_id: groupId })
+            })
+            .then(res => {
+                if (!res.ok) throw new Error('그룹 전환에 실패했습니다.');
+                window.location.href = '/search/';
+            })
+            .catch(err => console.error('Error entering group:', err));
+        },
+        enterSolo() {
+            // '혼자 가기' 모드로 진입 (그룹 해제) 후 탐색 페이지로 이동
+            fetch('/api/groups/solo/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken()
+                }
+            })
+            .then(res => {
+                if (!res.ok) throw new Error('혼자 가기 전환에 실패했습니다.');
+                window.location.href = '/search/';
+            })
+            .catch(err => console.error('Error entering solo mode:', err));
+        },
+        openCreateGroupFromEnter() {
+            this.showEnterModal = false;
+            this.openGroupModal();
         },
         viewCourse(courseId) {
             if (this.popularDrag.moved) return;

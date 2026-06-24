@@ -6,6 +6,7 @@ app_name = 'groups'
 urlpatterns = [
     path('api/groups/', views.user_groups, name='user_groups'),
     path('api/groups/switch/', views.switch_group, name='switch_group'),
+    path('api/groups/solo/', views.enter_solo_mode, name='enter_solo_mode'),
     path('api/groups/invitations/', views.my_invitations, name='my_invitations'),
     path('api/groups/invitations/<int:membership_id>/respond/', views.respond_invitation, name='respond_invitation'),
     path('api/groups/<int:group_id>/members/', views.group_members, name='group_members'),

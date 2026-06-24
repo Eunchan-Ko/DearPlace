@@ -41,6 +41,7 @@ def user_groups(request):
             group=group, user=user, role='leader', status=GroupMember.STATUS_ACCEPTED
         )
         request.session['active_group_id'] = group.id
+        request.session['solo_mode'] = False
 
         # 친구로 등록된 유저만 초대 가능 (pending 상태로 생성)
         User = get_user_model()
@@ -80,7 +81,21 @@ def switch_group(request):
         return Response({"error": "참여중인 그룹이 아닙니다."}, status=status.HTTP_403_FORBIDDEN)
 
     request.session['active_group_id'] = group_id
+    request.session['solo_mode'] = False
     return Response({"message": "Successfully switched active group."})
+
+
+@api_view(['POST'])
+def enter_solo_mode(request):
+    """그룹 없이 '혼자 가기' 모드로 진입한다. 활성 그룹을 해제하고 솔로 플래그를 세션에 기록.
+    이 플래그가 있으면 current_user의 첫 그룹 자동 폴백이 비활성화된다."""
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    request.session['active_group_id'] = None
+    request.session['solo_mode'] = True
+    return Response({"message": "혼자 가기 모드로 전환되었습니다."})
 
 
 @api_view(['GET'])
