@@ -156,12 +156,14 @@ def signup_view(request):
 def current_user(request):
     user = get_current_user(request)
     active_group_id = request.session.get('active_group_id')
+    solo_mode = bool(request.session.get('solo_mode'))
     active_group = None
 
     if not user:
         return Response({
             "user": None,
             "active_group": None,
+            "solo": False,
             "needs_nickname": False,
             "authenticated": False
         })
@@ -171,14 +173,14 @@ def current_user(request):
             active_group = Group.objects.get(id=active_group_id)
         except Group.DoesNotExist:
             pass
-            
-    if not active_group:
-        # Fallback to user's first accepted group membership
+
+    if not active_group and not solo_mode:
+        # '혼자 가기' 모드가 아닐 때만 첫 참여중 그룹으로 자동 폴백
         member = GroupMember.objects.filter(user=user, status=GroupMember.STATUS_ACCEPTED).first()
         if member:
             active_group = member.group
             request.session['active_group_id'] = active_group.id
-            
+
     return Response({
         "user": serialize_user(user),
         "active_group": {
@@ -186,6 +188,7 @@ def current_user(request):
             "name": active_group.name,
             "type": active_group.type
         } if active_group else None,
+        "solo": solo_mode and not active_group,
         "needs_nickname": _needs_nickname(user) or bool(request.session.get('needs_nickname')),
         "authenticated": request.user.is_authenticated
     })

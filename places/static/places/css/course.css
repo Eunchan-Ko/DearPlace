@@ -568,6 +568,83 @@
     line-height: 1.4;
 }
 
+/* AI 다음 장소 추천 */
+.ai-next-section {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px dashed rgba(0, 0, 0, 0.08);
+}
+
+.ai-next-trigger {
+    width: 100%;
+}
+
+.ai-next-hint {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    margin: 0.5rem 0 0;
+    line-height: 1.4;
+}
+
+.ai-next-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 0.85rem;
+}
+
+.ai-next-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    background: rgba(232, 111, 134, 0.06);
+    border: 1px solid rgba(232, 111, 134, 0.18);
+    border-radius: var(--border-radius-md);
+}
+
+.ai-next-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.ai-next-cat {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--accent-color);
+}
+
+.ai-next-name {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.ai-next-addr {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+}
+
+.ai-next-reason {
+    font-size: 0.76rem;
+    color: #4a5568;
+    margin-top: 0.2rem;
+    line-height: 1.35;
+}
+
+.ai-next-card .btn-stage-action {
+    flex-shrink: 0;
+    width: auto;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
 .save-result-modal {
     text-align: center;
 }

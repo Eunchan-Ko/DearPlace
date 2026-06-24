@@ -544,6 +544,43 @@
             </div>
         </div>
 
+        <!-- 탐색 진입 선택 모달: 그룹으로 가기 vs 혼자 가기 -->
+        <div class="modal-overlay" v-if="showEnterModal" @click.self="showEnterModal = false">
+            <div class="modal-content fade-in" style="max-width: 460px;">
+                <h3 class="modal-title">어떻게 탐색할까요?</h3>
+                <p class="modal-desc">그룹과 함께 찜을 공유하거나, 혼자서 자유롭게 탐색할 수 있어요.</p>
+
+                <!-- 혼자 가기 -->
+                <button class="btn btn-secondary" style="width:100%; justify-content:flex-start; text-align:left; padding:0.9rem 1rem; margin-bottom:1rem;" @click="enterSolo">
+                    <span style="font-size:1.3rem; margin-right:0.6rem;">🧭</span>
+                    <span>
+                        <strong style="display:block;">혼자 가기</strong>
+                        <span style="font-size:0.8rem; color:var(--text-secondary);">내 찜은 그룹과 공유되지 않아요. 혼자 탐색하고 코스를 만들어요.</span>
+                    </span>
+                </button>
+
+                <!-- 그룹으로 가기 -->
+                <label style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 0.5rem;">그룹으로 가기</label>
+                <div v-if="groupsList.length" style="display:flex; flex-direction:column; gap:0.5rem; margin-bottom:1rem;">
+                    <button v-for="g in groupsList" :key="g.id" class="btn btn-secondary"
+                            style="width:100%; justify-content:flex-start; text-align:left; padding:0.8rem 1rem;"
+                            @click="enterWithGroup(g.id)">
+                        <span style="font-size:1.2rem; margin-right:0.6rem;">👥</span>
+                        <span>
+                            <strong style="display:block;">[[ g.name ]]</strong>
+                            <span style="font-size:0.8rem; color:var(--text-secondary);">그룹이 찜한 곳을 함께 보고 추가해요.</span>
+                        </span>
+                    </button>
+                </div>
+                <p v-else style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:1rem;">아직 참여 중인 그룹이 없어요. 새 그룹을 만들어 함께 찜을 공유해보세요.</p>
+
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" @click="showEnterModal = false">닫기</button>
+                    <button class="btn btn-primary" @click="openCreateGroupFromEnter">+ 그룹 관리 / 만들기</button>
+                </div>
+            </div>
+        </div>
+
         <!-- 새 그룹 만들기 모달 (별도) -->
         <div class="modal-overlay" v-if="showNewGroupModal" @click.self="showNewGroupModal = false">
             <div class="modal-content fade-in">

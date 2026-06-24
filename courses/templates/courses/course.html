@@ -138,6 +138,27 @@
                     </button>
                 </div>
 
+                <!-- AI 다음 장소 추천 -->
+                <div class="ai-next-section" v-if="canEditCourse">
+                    <button type="button" class="btn btn-secondary ai-next-trigger" :disabled="recommending || sortedDetails.length === 0" @click="recommendNext">
+                        <span v-if="!recommending">✨ AI 다음 장소 추천</span>
+                        <span v-else class="spinner" style="width: 1rem; height: 1rem; border-width: 2px;"></span>
+                    </button>
+                    <p class="ai-next-hint">오늘의 픽·찜한 장소와 현재 동선을 바탕으로 다음에 가기 좋은 곳을 추천해 드려요.</p>
+
+                    <div class="ai-next-list" v-if="nextSuggestions.length">
+                        <div class="ai-next-card" v-for="s in nextSuggestions" :key="s.place.id">
+                            <div class="ai-next-info">
+                                <span class="ai-next-cat">[[ s.place.category ]]</span>
+                                <h4 class="ai-next-name">[[ s.place.name ]]</h4>
+                                <span class="ai-next-addr">[[ s.place.address ]]</span>
+                                <span class="ai-next-reason" v-if="s.reason">💡 [[ s.reason ]]</span>
+                            </div>
+                            <button type="button" class="btn-stage-action" title="코스에 추가" @click="addSuggestedPlace(s.place)">＋ 추가</button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Bottom editor button bar -->
                 <div class="editor-buttons-row" v-if="canEditCourse">
                     <button class="btn btn-secondary" @click="goBack">◀ 돌아가기</button>

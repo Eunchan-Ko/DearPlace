@@ -10,6 +10,13 @@
         ul { margin-bottom: 20px; }
         li { margin-bottom: 5px; }
         .commit-group { margin-bottom: 30px; }
+        .backlog { margin-top: 50px; border-top: 3px double #888; padding-top: 20px; }
+        .backlog h1 { color: #7a4ba0; }
+        .backlog .todo-group { background: #faf7fc; border: 1px solid #e3d6ef; border-radius: 8px; padding: 12px 18px; margin-bottom: 20px; }
+        .backlog .todo-group h2 { color: #7a4ba0; border-bottom-color: #e3d6ef; }
+        .backlog .priority { font-size: 0.8em; font-weight: bold; padding: 2px 8px; border-radius: 10px; color: #fff; }
+        .backlog .priority.mid { background: #d98c2b; }
+        .backlog .pros-cons { font-size: 0.95em; }
     </style>
 </head>
 <body>
@@ -166,7 +173,19 @@
     </div>
 
     <div class="commit-group">
-        <h2>16. 코스 공개 범위/생성 UX/닉네임 표시 개선</h2>
+        <h2>16. 탐색 진입 분기(그룹/혼자 가기) + 그룹 공유 찜 통합</h2>
+        <ul>
+            <li><strong>혼자 가기(솔로) 모드 도입</strong>: 지도 탐색·찜 페이지를 그룹 없이도 들어갈 수 있게 함. 세션 플래그 <code>solo_mode</code> 신설 — <code>groups/views.py</code> <code>enter_solo_mode</code>(POST <code>/api/groups/solo/</code>)가 <code>active_group_id</code>를 비우고 <code>solo_mode=True</code> 설정, <code>switch_group</code>·그룹 생성 시에는 <code>solo_mode=False</code>로 해제. <code>accounts/views.py</code> <code>current_user</code>는 <strong>솔로 모드일 때 첫 그룹 자동 폴백을 건너뛰고</strong> 응답에 <code>solo</code> 필드를 추가</li>
+            <li><strong>그룹 공유 찜 통합</strong>: <code>places/views.py</code> <code>get_group_hearts</code>를 "다른 구성원" → <strong>나를 포함한 참여중 구성원 전원</strong>의 그룹 찜을 장소 단위로 합치도록 변경하고, 각 장소에 <code>owners</code>와 내 기여 여부 <code>is_mine</code>을 함께 반환. <code>get_user_hearts</code>는 솔로 모드에서 <strong>개인 찜(active_group__isnull=True)만</strong> 반환하도록 교정(다른 그룹 찜 혼입 버그 수정)</li>
+            <li><strong>AI 코스 후보 정합</strong>: <code>courses/views.py</code> <code>generate_course_personalized</code>의 DB 좋아요 후보를 그룹 모드는 <strong>해당 그룹 컨텍스트(<code>hearts__active_group_id</code>)</strong>, 솔로 모드는 <strong>본인 개인 찜(<code>hearts__active_group__isnull=True</code>)</strong>으로 분기</li>
+            <li><strong>메인 진입 선택 모달</strong>: <code>places/templates/places/landing.html</code>·<code>landing.js</code> — '지도 탐색 및 찜' 카드 클릭 시 강제 그룹 설정 대신 <strong>그룹으로 가기 / 혼자 가기 선택 모달</strong>(<code>showEnterModal</code>) 노출. 그룹 선택 시 <code>switch_group</code> 후, 혼자 가기 시 <code>/api/groups/solo/</code> 후 <code>/search/</code>로 이동(<code>enterWithGroup</code>·<code>enterSolo</code>)</li>
+            <li><strong>검색 페이지 모드 분기</strong>: <code>places/templates/places/search.html</code>·<code>search.js</code> — 헤더에 모드 표시(👥 그룹명 / 🧭 혼자 탐색 중)와 '모드 변경' 링크. 찜 탭이 그룹 모드면 <strong>"그룹이 찜한 곳"(owner 뱃지 포함)</strong>, 솔로면 "내가 찜한 곳"으로 전환(<code>favoriteEntries</code>/<code>favoriteTabLabel</code> computed). 하트 토글 시 모드별 재조회(<code>reloadFavorites</code>), 그룹 모드는 <strong>약 15초 폴링 + 포커스/가시성 변경 시 재조회</strong>로 구성원 간 준실시간 동기화. 기존 '👥 그룹 장소 ON/OFF' 토글은 통합되어 제거. 그룹 찜 해제는 <strong>내 기여(내 Heart)만 제거</strong>, 다른 구성원이 찜한 장소는 목록 유지</li>
+            <li>검증: <code>python manage.py check</code> 통과, <code>places/tests.py</code>에 솔로/그룹 찜 회귀 테스트 6건 추가(솔로 폴백 억제·개인 찜만 반환·그룹 찜 본인 포함·<code>is_mine</code>) 전부 통과, JS 구문 검사 통과, 실행 중 서버에서 라우팅·응답 필드(<code>solo</code>) 반영 확인</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>17. 코스 공개 범위/생성 UX/닉네임 표시 개선</h2>
         <ul>
             <li><code>courses/views.py</code>: <code>is_public</code> 값을 문자열/불리언 모두 안전하게 파싱하고, 비공개 코스 상세 API는 작성자 또는 저장한 사용자만 조회 가능하도록 403 권한 체크 추가.</li>
             <li><code>places/templates/places/landing.html</code>, <code>places/static/places/js/landing.js</code>, <code>places/static/places/css/landing.css</code>: AI 코스 생성 마지막 단계에 인기 코스 공개 토글 추가, 비공개 기본값 유지, 생성 완료를 브라우저 알림/즉시 이동 대신 완료 모달로 표시, 시간 입력 UI를 현재 카드형 디자인에 맞게 개선.</li>
@@ -176,7 +195,17 @@
     </div>
 
     <div class="commit-group">
-        <h2>17. 소셜 로그인 닉네임 설정 및 친구 등록 닉네임 전환</h2>
+        <h2>18. 인기 코스 API 테스트 회귀 수정 (stale test)</h2>
+        <ul>
+            <li><strong>증상</strong>: <code>places/tests.py</code> <code>DearPlaceTests.test_popular_courses_api</code> 실패. <code>courses/views.py</code> <code>get_popular_courses</code>는 <code>Course.objects.filter(is_public=True)</code>로 공개 코스만 반환하는데, 테스트가 <code>is_public</code>을 지정하지 않고 코스를 생성해(필드 기본값 <code>False</code>) 결과 목록이 비어 단언이 깨짐</li>
+            <li><strong>원인</strong>: <code>is_public</code>은 courses 마이그레이션 0003에서 나중에 추가된 필드(<code>courses/models.py</code> 기본값 <code>False</code>)로, 뷰 필터는 정상이고 테스트가 구버전 가정으로 남아 있던 것(stale test). 솔로/그룹 찜 작업과는 무관한 기존 실패</li>
+            <li><strong>수정</strong>: 테스트의 코스 생성에 <code>is_public=True</code>를 추가해 공개 코스로 만들고, 인기 엔드포인트가 해당 코스를 반환함을 확인. 뷰는 변경하지 않음</li>
+            <li>검증: <code>python manage.py test places.tests.DearPlaceTests.test_popular_courses_api</code> 통과(OK)</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>19. 소셜 로그인 닉네임 설정 및 친구 등록 닉네임 전환</h2>
         <ul>
             <li><code>accounts/models.py</code>, <code>accounts/migrations/0005_user_nickname_unique_nullable.py</code>: 닉네임을 nullable unique 필드로 변경하고 기존 닉네임 데이터를 정규화해 사용자 간 중복을 방지.</li>
             <li><code>accounts/views.py</code>, <code>accounts/urls.py</code>: 닉네임 중복확인 API와 닉네임 설정 API 추가. 일반 회원가입은 닉네임 중복검사를 서버에서 강제하고, 소셜 로그인 신규 사용자는 닉네임을 자동 저장하지 않고 설정 필요 상태를 내려주도록 변경.</li>
@@ -187,7 +216,67 @@
     </div>
 
     <div class="commit-group">
-        <h2>18. 코스 좋아요/마이페이지 분리 및 저장 UX 개선</h2>
+        <h2>20. 그룹 모드에 '내가 찜한 곳' 탭 추가 + 찜 인원수별 색 구분 + 내 찜 표시 토글</h2>
+        <ul>
+            <li><strong>그룹 모드 '내가 찜한 곳' 탭</strong>: 그룹 모드에서도 개인 위시리스트를 탭으로 열람 가능. <code>places/views.py</code> <code>get_user_hearts</code>에 <code>?personal=1</code> 파라미터 추가 — 활성 그룹과 무관하게 항상 개인 찜(<code>active_group=None</code>)만 반환. 그룹 상태에서 개인 찜은 <strong>수정 불가(읽기 전용)</strong>이지만, 각 항목의 '＋ 그룹에 추가' 버튼으로 그 장소를 그룹 찜에 넣을 수 있음(<code>toggleHeart</code>가 그룹 컨텍스트로 동작). 탭 구성: 그룹 모드=검색결과·<strong>그룹이 찜한 곳</strong>·내가 찜한 곳·오늘의픽 / 솔로=검색결과·내가 찜한 곳·오늘의픽</li>
+            <li><strong>찜 인원수(인기도)별 색 구분</strong>: 그룹 찜 장소를 찜한 사람 수에 따라 색으로 구분 — 1명 청록(<code>#63C7B2</code>) · 2명 파랑(<code>#4DABF7</code>) · 3명 인디고(<code>#7048E8</code>) · 4명+ 주황(<code>#E8590C</code>). 내가 찜한 곳(개인 위시리스트)은 별도 강조색 빨강(<code>#FF4D6D</code>). 마커는 <strong>내가 포함(is_mine)이면 꽉 찬 하트, 아니면 빈 하트</strong>. 리스트 항목에도 좌측 색 바·"N명이 찜" 뱃지로 동일 색 반영(<code>search.js</code> <code>ownerColor</code>/<code>favColor</code>/<code>isPersonalFav</code>, <code>createCustomMarker</code>/<code>buildHeartImage</code> 신규)</li>
+            <li><strong>지도 표시 우선순위 + 내 찜 토글</strong>: 내가 찜한 곳은 지도에서 <strong>최우선(가장 위, 큰 빨강 하트)</strong>으로 표시. 지도 우상단에 네이버 지도 별표처럼 <strong>빈 하트/찬 하트 토글 아이콘</strong>을 추가해 '내가 찜한 곳 보지 않기' 가능(<code>showMyFavorites</code>/<code>toggleMyFavorites</code>). 색상 의미를 설명하는 <strong>범례</strong>도 함께 배치. 같은 장소가 개인 찜이자 그룹 찜이면 개인 마커가 위에 그려짐</li>
+            <li><strong>마커 시스템 개편</strong>: 기존 고정색 <code>createMarker</code>(검색/핀)는 유지하고, 색·채움·크기·zIndex를 지정하는 <code>createCustomMarker</code>로 그룹/개인 찜 마커를 렌더하도록 <code>updateMarkers</code> 재작성. 기존 '👥 그룹 장소 ON/OFF'는 이전 단계에서 통합 제거됨</li>
+            <li>변경 파일: <code>places/views.py</code>(personal 파라미터), <code>places/static/places/js/search.js</code>(마커·색·탭·토글 로직), <code>places/templates/places/search.html</code>(그룹/개인 찜 탭 분리·인원수 뱃지·지도 토글·범례)</li>
+            <li>검증: <code>manage.py check</code> 통과, JS 구문 검사 통과, <code>places.tests.SoloAndGroupHeartTests</code> 7건(<code>?personal=1</code> 회귀 포함) 통과, <code>places</code>·<code>courses</code> 전체 19건 통과, 실행 중 서버에서 신규 탭·범례 마크업 노출 확인</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>21. "코스 만들기" 분기 설문 + AI/직접 코스 빌더</h2>
+        <ul>
+            <li><strong>검색 페이지 진입점 분기</strong>: 기존 단일 '코스 생성하기' 버튼을 <strong>'코스 만들기'</strong> 진입점으로 교체하고, 모달에서 <strong>AI 코스 생성 / 직접(수동) 코스 생성</strong>을 먼저 고르도록 함. <code>?course_id=</code> 추가 모드는 기존 동작(<code>addPinnedPlacesToCourse</code>) 유지(<code>places/templates/places/search.html</code>, <code>places/static/places/js/search.js</code>)</li>
+            <li><strong>AI 경로 설문</strong>: 만남 시간·끼니(만남 시간 이후만 노출)·<strong>중간 명소/산책 포함 토글</strong>을 묻고, 지역은 <strong>오늘의 픽 주소에서 자동 추론</strong>. <strong>그룹 모드</strong>는 '누구와' 질문을 생략하고 그룹 type에서 동행을 추론(<code>GROUP_TYPE_PEOPLE</code>) + <code>group_id</code> 전송, <strong>솔로 모드</strong>는 동행 선택(기본 '혼자'). 오늘의 픽을 <code>liked_places</code>(최우선 후보)로 보내 기존 <code>/api/generate-course-personalized/</code> 호출(<code>openBuilderModal</code>/<code>chooseAiPath</code>/<code>submitAiCourse</code>/<code>resolvedPeopleType</code> 신규, <code>landing.js</code> 설문 상수·로직 재사용)</li>
+            <li><strong>직접(수동) 경로</strong>: 새 <code>POST /api/courses/draft/</code>(<code>create_draft_course</code>)로 오늘의 픽을 시드한 빈 초안 코스를 즉시 생성해 서버에 영속화(세션-only 픽 소실 방지) 후 <code>/courses/&lt;id&gt;/?edit=1</code> 편집 화면으로 이동. <code>update_course</code>의 detail 재구성 루프를 <code>_rebuild_course_details</code> 헬퍼로 추출해 양쪽에서 공용</li>
+            <li><strong>AI 다음 장소 추천</strong>: 코스 편집 화면에 <strong>'✨ AI 다음 장소 추천'</strong> 버튼 + 후보 패널 추가. 새 <code>POST /api/courses/recommend-next/</code>(<code>recommend_next_place</code>)가 현재 동선·마지막 장소 도보거리(<code>dist_min</code>)와 <strong>그룹 찜/개인 찜 + 카카오 검색</strong> 후보를 모아 LLM으로 다음 장소 후보(최대 5개)를 순위화해 이유와 함께 반환. 이미 동선에 있는 장소는 제외, 후보 밖 id는 폐기, LLM 실패 시 도보 가까운 순→평점 순 결정론 폴백. LLM 호출은 <code>call_ai_for_next_place</code>에서 <code>try/except/finally + LLMLog</code> 기록(<code>courses/static/courses/js/course.js</code> <code>recommendNext</code>/<code>addSuggestedPlace</code>/<code>inferRegion</code>, <code>saveCourseEdits</code>는 place 전체 dict 전송으로 변경)</li>
+            <li>변경 파일: <code>courses/views.py</code>(<code>create_draft_course</code>·<code>recommend_next_place</code>·<code>call_ai_for_next_place</code>·<code>_rebuild_course_details</code>·<code>_resolve_place_item</code>), <code>courses/urls.py</code>(신규 2개 라우트, 캐치올보다 앞), <code>search.html</code>/<code>search.js</code>/<code>search.css</code>, <code>course.html</code>/<code>course.js</code>/<code>course.css</code></li>
+            <li>검증: <code>manage.py check</code> 통과. 신규 모델/마이그레이션 없음</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>22. 그룹 찜 마커 z-index 상향 (한눈에 구분)</h2>
+        <ul>
+            <li><strong>증상</strong>: 검색 결과 마커(<code>createMarker</code>, 기본 zIndex 0)가 많을 때 그룹이 찜한 곳 마커(기존 <code>2 + count</code>)가 그 사이에 묻혀 한눈에 구분되지 않음</li>
+            <li><strong>수정</strong>: <code>places/static/places/js/search.js</code> <code>updateMarkers</code>에서 그룹 찜 마커 z-index를 <code>50 + count</code>로 상향 — 검색/핀 마커(0) 위로 확실히 올라오고, 찜한 인원수가 많을수록 더 위에 쌓이게 함. 내 개인 찜(최우선, zIndex 100)은 그대로 최상단 유지</li>
+            <li>검증: JS 구문 검사 통과. (정적 파일이므로 브라우저 새로고침 시 반영)</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>23. 지도 검색 결과 수 확대 (페이지네이션으로 최대 45개)</h2>
+        <ul>
+            <li><strong>증상</strong>: '현 지도에서 검색' 및 일반 검색이 카카오 <code>keywordSearch</code>를 기본 옵션으로 1회만 호출 → 한 페이지(<strong>최대 15개</strong>)만 표시되어 spot이 너무 적음</li>
+            <li><strong>수정</strong>: <code>places/static/places/js/search.js</code>에서 <code>searchPlaces</code>/<code>searchInCurrentBounds</code>의 중복 로직을 <code>runKeywordSearch(options, focusFirst)</code> 헬퍼로 통합하고, 콜백의 <code>pagination</code>으로 <strong>다음 페이지를 한도까지(3페이지 × 15 = 최대 45개) 누적</strong>해서 표시. 전 페이지 로딩이 끝난 뒤에만 <code>searching</code> 해제·마커 갱신. 지역 검색은 결과에 맞춰 지도 범위 조정+첫 장소 포커스, 현 지도 검색은 현재 범위 유지(<code>updateMarkers(!focusFirst)</code>)</li>
+            <li>검증: JS 구문 검사 통과. (정적 파일이므로 브라우저 새로고침 시 반영) — 카카오 키워드 검색은 페이지당 15개·최대 45개가 API 한도</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>24. 마커 우선순위 변경 — 그룹 찜이 개인 핑크보다 위로</h2>
+        <ul>
+            <li><strong>증상</strong>: 그룹이 찜한 곳보다 내 개인 찜(핑크)이 더 위에 보였음. 원인 2가지 — (1) 개인 찜 zIndex 100 &gt; 그룹 50+count, (2) <code>updateMarkers</code>가 개인 찜이기도 한 장소는 그룹 마커를 <strong>건너뛰고 핑크로</strong> 그림</li>
+            <li><strong>수정</strong>: <code>places/static/places/js/search.js</code> <code>updateMarkers</code>에서 우선순위를 뒤집음 — 그룹 찜 마커 zIndex를 <code>200 + count</code>로 올려 최상단에 두고, 개인 찜은 <strong>그룹 찜이 아닌 장소만</strong> 핑크(zIndex 100)로 그림(<code>isGroupPlace</code> 헬퍼 신규). 두 곳 모두 찜한 장소는 그룹 마커로 노출되어 한눈에 구분됨. 그룹 마커 크기도 38로 키움</li>
+            <li>검증: JS 구문 검사 통과. (정적 파일이므로 브라우저 새로고침 시 반영)</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>25. 오늘의 픽 마커 최우선 표시</h2>
+        <ul>
+            <li><strong>증상</strong>: 오늘의 픽(핀) 마커가 <code>createMarker</code> 기본 zIndex 0이라 그룹/개인 찜 마커 아래로 깔림</li>
+            <li><strong>수정</strong>: <code>places/static/places/js/search.js</code> <code>updateMarkers</code>의 핀 마커에 <code>marker.setZIndex(500)</code> 적용 → 모든 마커(그룹 200+count·개인 100·검색/핀 0) 중 <strong>가장 위</strong>에 표시. 최종 우선순위: 오늘의 픽(500) &gt; 그룹 찜(200+) &gt; 개인 찜(100) &gt; 검색(0)</li>
+            <li>검증: JS 구문 검사 통과. (정적 파일이므로 브라우저 새로고침 시 반영)</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>26. 코스 좋아요/마이페이지 분리 및 저장 UX 개선</h2>
         <ul>
             <li><code>courses/views.py</code>, <code>courses/urls.py</code>, <code>courses/serializers.py</code>: 인기 코스 좋아요 토글 API(<code>/api/courses/&lt;id&gt;/like/</code>)와 내가 직접 만든 코스 API(<code>/api/courses/created/</code>)를 추가하고, 코스 응답에 <code>like_count</code>, <code>is_liked</code>, 작성자 표시명을 포함했다. 코스 생성/수정/복사 시 자동으로 <code>saved_by</code>에 넣던 동작을 제거해 <code>saved_by</code>를 좋아요 목록 의미로 정리했다.</li>
             <li><code>places/templates/places/landing.html</code>, <code>places/static/places/js/landing.js</code>, <code>places/static/places/css/landing.css</code>: 메인 인기코스 카드에 좋아요 버튼과 좋아요 수를 표시하고, 클릭 시 카드 이동 없이 좋아요만 토글하도록 처리했다. AI 맞춤 코스 생성의 시간 입력은 빠른 선택 카드 없이 실제 시간 입력창 자체를 메인 톤에 맞는 둥근 핑크/화이트 스타일로 재정리했다.</li>
@@ -195,6 +284,31 @@
             <li><code>courses/templates/courses/course.html</code>, <code>courses/static/courses/js/course.js</code>, <code>places/static/places/css/course.css</code>: 동선 저장 성공/실패 브라우저 alert를 제거하고 DearPlace 스타일 모달로 표시하도록 변경했다.</li>
             <li><code>courses/tests.py</code>: 좋아요 토글, 좋아요 목록, 직접 만든 코스 목록 분리 동작을 검증하는 테스트를 추가했다.</li>
         </ul>
+    </div>
+
+    <div class="backlog">
+        <h1>추후 개발 할 일 (Backlog)</h1>
+        <p>당장 구현하지는 않지만, 이후 개선을 위해 기록해 두는 항목들입니다.</p>
+
+        <div class="todo-group">
+            <h2>F-1. 프론트엔드 리팩토링 — CDN Vue 3 → 빌드 기반 구조로 전환 검토 <span class="priority mid">우선순위: 중</span></h2>
+            <p class="pros-cons"><strong>현재 구조:</strong> Django 서버사이드 템플릿(MPA)을 뼈대로 하고, 동적 페이지(landing · search · course · mypage · signup)마다 CDN으로 불러온 Vue 3(<code>vue.global.js</code>)를 <code>createApp</code>으로 개별 마운트하는 "sprinkles" 방식. 빌드 단계가 없어 진입장벽이 낮은 것이 장점.</p>
+            <p class="pros-cons"><strong>개선이 필요한 단점:</strong></p>
+            <ul>
+                <li><strong>성능</strong>: 페이지마다 개발용 풀 번들(<code>vue.global.js</code>)을 외부 CDN(unpkg)에서 매번 로드 → tree-shaking 불가, 프로덕션 빌드(<code>vue.global.prod.js</code>) 미적용, CDN 장애 시 인터랙션 전면 중단 위험</li>
+                <li><strong>재사용성</strong>: <code>.vue</code> 단일 파일 컴포넌트(SFC) 부재로 공통 UI(버튼·카드·모달)를 페이지 간 재사용하기 어렵고 <code>landing.js</code>/<code>search.js</code>/<code>course.js</code>에 코드가 중복</li>
+                <li><strong>상태 공유</strong>: 페이지 전환 시 Vue 상태가 매번 초기화(전역 스토어 Pinia 부재)</li>
+                <li><strong>문법 충돌</strong>: Django <code>{{ }}</code> 와 Vue <code>{{ }}</code> 델리미터 충돌 → <code>{% verbatim %}</code>/델리미터 변경으로 우회 중</li>
+                <li><strong>DX</strong>: TypeScript·ESLint·컴포넌트 테스트·HMR 부재, 의존성 버전 lock 부재(<code>vue@3</code> 마이너 버전 자동 변동 위험)</li>
+                <li><strong>보안</strong>: 외부 CDN 스크립트에 SRI(<code>integrity</code>) 해시 미적용 → 공급망 변조 노출</li>
+            </ul>
+            <p class="pros-cons"><strong>개선 방향(안):</strong></p>
+            <ul>
+                <li>(소규모/단기) 빠른 보완: CDN을 프로덕션 빌드(<code>vue.global.prod.js</code>)로 교체, 버전 고정 + SRI 해시 적용, 공통 컴포넌트를 별도 JS로 추출해 중복 제거</li>
+                <li>(중규모/근본) <strong>Vite + Vue SFC</strong> 도입으로 컴포넌트화·번들 최적화·HMR·TS/린트 확보. Django는 API 백엔드 + 정적 에셋 서빙으로 유지(점진적 마이그레이션 권장)</li>
+            </ul>
+            <p class="pros-cons"><strong>전환 트리거:</strong> 화면 복잡도 상승, 컴포넌트 재사용·페이지 간 전역 상태 필요성이 커지는 시점</p>
+        </div>
     </div>
 
 </body>

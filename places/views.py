@@ -238,9 +238,16 @@ def get_user_hearts(request):
         except Group.DoesNotExist:
             pass
             
+    # ?personal=1 이면 활성 그룹과 무관하게 항상 개인 찜(active_group=None)만 반환한다.
+    # (그룹 모드에서도 '내가 찜한 곳' 탭으로 개인 위시리스트를 보기 위함)
+    personal_only = request.GET.get('personal') in ('1', 'true', 'True')
+
     hearts = Heart.objects.filter(user=user)
-    if active_group:
+    if active_group and not personal_only:
         hearts = hearts.filter(active_group=active_group)
+    else:
+        # 솔로(혼자 가기) 모드 또는 personal 요청: 그룹과 공유되지 않는 개인 찜만 반환
+        hearts = hearts.filter(active_group__isnull=True)
 
     serializer = HeartSerializer(hearts, many=True)
     return Response(serializer.data)
@@ -248,8 +255,9 @@ def get_user_hearts(request):
 
 @api_view(['GET'])
 def get_group_hearts(request):
-    """현재 활성 그룹의 다른 구성원들이 좋아요(Heart)한 장소 목록. 내 지도에 표시하기 위함.
-    같은 그룹에 함께 속한 경우에만 서로의 좋아요 장소를 볼 수 있다."""
+    """현재 활성 그룹이 찜한 장소 목록(= 나를 포함한 참여중 구성원 전원의 그룹 찜을 합친 것).
+    같은 그룹에 함께 속한 경우에만 조회 가능하며, 각 장소에 찜한 구성원(owners)과
+    내가 찜했는지 여부(is_mine)를 함께 반환한다."""
     user = get_current_user(request)
     if not user:
         return Response([], status=status.HTTP_200_OK)
@@ -267,11 +275,11 @@ def get_group_hearts(request):
 
     member_ids = GroupMember.objects.filter(
         group_id=active_group_id, status=GroupMember.STATUS_ACCEPTED
-    ).exclude(user=user).values_list('user_id', flat=True)
+    ).values_list('user_id', flat=True)
     if not member_ids:
         return Response([], status=status.HTTP_200_OK)
 
-    # 해당 그룹 컨텍스트에서 구성원들이 좋아요한 장소
+    # 해당 그룹 컨텍스트에서 구성원들(본인 포함)이 좋아요한 장소
     hearts = Heart.objects.filter(
         active_group_id=active_group_id, user_id__in=list(member_ids)
     ).select_related('place', 'user')
@@ -281,9 +289,11 @@ def get_group_hearts(request):
     for h in hearts:
         entry = by_place.get(h.place_id)
         if entry is None:
-            entry = {"place": PlaceSerializer(h.place).data, "owners": []}
+            entry = {"place": PlaceSerializer(h.place).data, "owners": [], "is_mine": False}
             by_place[h.place_id] = entry
         entry["owners"].append({"id": h.user_id, "username": h.user.username})
+        if h.user_id == user.id:
+            entry["is_mine"] = True
 
     return Response(list(by_place.values()))
 
