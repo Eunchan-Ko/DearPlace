@@ -291,6 +291,19 @@
                             <span>[[ cat ]]</span>
                         </div>
                     </div>
+
+                    <!-- 테마카페 선택 시: 어떤 유형의 테마카페인지 한 번 더 물어본다 -->
+                    <div v-if="isThemeCafeSelected" style="margin-top: 1rem; padding-top: 0.9rem; border-top: 1px dashed #eee;">
+                        <p class="modal-desc" style="margin-bottom: 0.5rem;">☕ 어떤 테마카페를 원하시나요? <span style="opacity:0.7;">(복수 선택)</span></p>
+                        <div class="theme-options" style="flex-wrap: wrap; gap: 0.5rem;">
+                            <div v-for="t in themeCafeTypeOptions" :key="t"
+                                 class="theme-option" :class="{ active: selectedThemeCafes.includes(t) }"
+                                 @click="toggleThemeCafe(t)">
+                                <span>[[ t ]]</span>
+                            </div>
+                        </div>
+                        <p v-if="!selectedThemeCafes.length" style="font-size: 0.78rem; color: var(--text-secondary); margin: 0.5rem 0 0;">유형을 선택하지 않으면 사주·애견·고양이 같은 이색 카페는 코스에서 제외됩니다.</p>
+                    </div>
                 </div>
 
                 <!-- Step 5: 누구와 -->

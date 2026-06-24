@@ -153,7 +153,16 @@
                         <span v-if="!recommending">✨ AI 다음 장소 추천</span>
                         <span v-else class="spinner" style="width: 1rem; height: 1rem; border-width: 2px;"></span>
                     </button>
-                    <p class="ai-next-hint">오늘의 픽·찜한 장소와 현재 동선을 바탕으로 다음에 가기 좋은 곳을 추천해 드려요.</p>
+                    <p class="ai-next-hint">오늘의 픽·찜한 장소와 현재 동선을 바탕으로 다음에 가기 좋은 곳을 추천해 드려요. 종류를 고르지 않으면 코스에 없는 카테고리로 다양하게 추천합니다.</p>
+
+                    <!-- 다음 장소 종류 선택 (선택 안 하면 자동 다양화) -->
+                    <div class="ai-next-cats">
+                        <button type="button" class="ai-next-chip" :class="{ active: nextCategory === '' }"
+                                :disabled="recommending" @click="pickNextCategory('')">자동 추천</button>
+                        <button type="button" class="ai-next-chip" v-for="cat in nextCategoryOptions" :key="cat"
+                                :class="{ active: nextCategory === cat }" :disabled="recommending"
+                                @click="pickNextCategory(cat)">[[ cat ]]</button>
+                    </div>
 
                     <div class="ai-next-list" v-if="nextSuggestions.length">
                         <div class="ai-next-card" v-for="s in nextSuggestions" :key="s.place.id">

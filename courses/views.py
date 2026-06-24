@@ -173,7 +173,7 @@ def clone_course_for_user(source_course, user):
     for idx, detail in enumerate(source_course.details.all(), start=1):
         travel_time = 0
         if prev_place:
-            travel_time, _ = get_route_distance_duration(prev_place, detail.place)
+            travel_time, _ = _route_or_default(prev_place, detail.place)
         CourseDetail.objects.create(
             course=new_course,
             place=detail.place,
@@ -274,7 +274,7 @@ MEAL_DEFS = {
 # 비-식사 카테고리의 기본 시간대(정렬용). 목록에 없으면 DEFAULT를 쓴다.
 CATEGORY_DAYPART = {
     '액티비티': 13.5, '명소': 14, '공원': 14, '산책': 14, '전시': 14.5,
-    '카페': 15, '디저트': 15.5, '쇼핑': 16, '문화생활': 16.5,
+    '카페': 15, '디저트': 15.5, '테마카페': 15.5, '쇼핑': 16, '문화생활': 16.5,
     '전망': 20, '바/술집': 21,
 }
 DEFAULT_DAYPART = 14.5
@@ -295,6 +295,54 @@ def _text_is_visitable(text):
 def _doc_is_visitable(doc):
     """카카오 document가 방문 가능한 장소인지(배달/포장 전문이 아닌지) 판단."""
     return _text_is_visitable(f"{doc.get('place_name', '')} {doc.get('category_name', '')}")
+
+
+# '테마/이색 카페' 유형 — 일반 '카페' 코스에는 넣지 않고, 사용자가 명시적으로
+# 테마카페를 선택한 경우에만 해당 유형을 검색해 후보로 포함한다.
+# term: 카카오 검색어 / keywords: 이름·카테고리에 포함되면 해당 유형으로 판단(검색/제외 공용).
+THEME_CAFE_TYPES = {
+    '사주/타로':  {'term': '사주카페',    'keywords': ('사주', '타로', '운세', '점집')},
+    '애견':      {'term': '애견카페',    'keywords': ('애견', '강아지', '반려견', '반려동물', '댕댕')},
+    '고양이':    {'term': '고양이카페',  'keywords': ('고양이', '냥이', '고냥')},
+    '이색동물':  {'term': '동물카페',    'keywords': ('라쿤', '미어캣', '파충류', '앵무', '동물카페')},
+    '보드게임':  {'term': '보드게임카페', 'keywords': ('보드게임', '보드 게임')},
+    '방탈출':    {'term': '방탈출카페',  'keywords': ('방탈출',)},
+    '만화':      {'term': '만화카페',    'keywords': ('만화카페', '만화방')},
+    '키즈':      {'term': '키즈카페',    'keywords': ('키즈카페', '키즈',)},
+    '룸/멀티방': {'term': '룸카페',      'keywords': ('룸카페', '멀티방')},
+}
+# 전체 테마카페 키워드(제외 판단용)
+THEME_CAFE_KEYWORDS = tuple(kw for info in THEME_CAFE_TYPES.values() for kw in info['keywords'])
+
+
+def _is_blocked_theme_cafe(text, allowed_keywords):
+    """text가 사용자가 '선택하지 않은' 테마/이색 카페를 가리키면 True (코스에서 제외 대상)."""
+    text = text or ''
+    return any(kw in text for kw in THEME_CAFE_KEYWORDS if kw not in allowed_keywords)
+
+
+# '다음 장소' 추천 시 동선 흐름상 자연스러운 카테고리(선호 순).
+# 음식점만 반복 추천되지 않도록, 현재 코스에 아직 없는 카테고리를 우선 검색하는 데 쓴다.
+NEXT_FLOW_CATEGORIES = ['카페', '명소', '전시', '디저트', '공원', '맛집', '바/술집']
+
+# 장소 이름+카테고리 문자열을 코스 흐름상 거친 카테고리로 분류(다양성 판단용).
+# 카카오 카페 카테고리는 "음식점 > 카페 …"라 '음식점'을 포함하므로 카페를 먼저 검사한다.
+_COARSE_CATEGORY_BUCKETS = (
+    ('카페',   ('카페', '커피', '디저트', '베이커리', '브런치', '빙수')),
+    ('맛집',   ('음식점', '맛집', '한식', '중식', '일식', '양식', '분식', '레스토랑', '고기', '국밥', '회', '뷔페')),
+    ('바/술집', ('술집', '바', '포차', '주점', '와인', '맥주', '칵테일', 'pub', 'bar')),
+    ('전시',   ('전시', '갤러리', '미술', '박물')),
+    ('명소',   ('명소', '관광', '공원', '전망', '문화', '랜드마크', '하천', '거리')),
+)
+
+
+def _coarse_category(text):
+    """장소 이름+카테고리를 코스 흐름상 거친 카테고리로 분류(매칭 없으면 None)."""
+    text = (text or '').lower()
+    for bucket, kws in _COARSE_CATEGORY_BUCKETS:
+        if any(kw.lower() in text for kw in kws):
+            return bucket
+    return None
 
 
 def _has_coords(p):
@@ -393,7 +441,7 @@ def _build_course_places(pref_ids, candidates_by_id, candidate_slots, required_s
 
 
 # 2. AI 호출 함수 (GPT-4o-mini)
-def call_ai_for_course(region, required_slots, places_data, people_type='', meeting_time='', user=None, group=None):
+def call_ai_for_course(region, required_slots, places_data, people_type='', meeting_time='', user=None, group=None, theme_cafes=None):
     from .models import LLMLog
 
     gms_key = getattr(settings, 'GMS_API_KEY', '')
@@ -403,6 +451,18 @@ def call_ai_for_course(region, required_slots, places_data, people_type='', meet
         "Authorization": f"Bearer {gms_key}",
         "Accept": "application/json",
     }
+
+    theme_cafes = theme_cafes or []
+    if theme_cafes:
+        theme_rule = (
+            "'카페'에는 분위기 좋은 일반 카페만 넣고, 사주·타로·애견·고양이·방탈출 등 이색/테마 카페는 넣지 마세요. "
+            f"단, 사용자가 요청한 테마카페({', '.join(theme_cafes)})는 '테마카페' 구성요소로 반드시 포함하세요."
+        )
+    else:
+        theme_rule = (
+            "'카페'에는 분위기 좋은 일반 카페만 넣고, 사주·타로·애견·고양이·방탈출·보드게임·만화·키즈 같은 "
+            "이색/테마 카페는 절대 넣지 마세요."
+        )
 
     prompt = f"""
 당신은 전문 코스 플래너입니다.
@@ -418,6 +478,7 @@ def call_ai_for_course(region, required_slots, places_data, people_type='', meet
 - 반드시 위 목록에 존재하는 place_id만 사용하세요. 목록에 없는 id는 절대 생성하지 마세요.
 - 각 구성요소(식사/카테고리)를 최소 한 곳 이상 포함하세요.
 - 배달/포장 전문점 등 직접 방문해 머물 수 없는 장소는 제외하세요.
+- {theme_rule}
 - rating(평점) 값이 있으면 가능한 한 평점이 높은 장소를 우선 선택하세요.
 - 연속한 장소는 서로 도보 20분(약 1.3km) 이내가 되도록 가까운 장소끼리 묶으세요.
 - 만남 시간과 식사 시간대를 고려해 자연스러운 시간 순서로 배치하세요.
@@ -529,7 +590,8 @@ def _rebuild_course_details(course, place_items):
             continue
         travel_time = 0
         if prev_place:
-            travel_time, _ = get_route_distance_duration(prev_place, place)
+            # 좌표가 없는 장소가 섞여도 안전하게 처리(없으면 0). 직접 호출 시 float(None)로 크래시했음.
+            travel_time, _ = _route_or_default(prev_place, place)
         order += 1
         CourseDetail.objects.create(
             course=course,
@@ -571,9 +633,10 @@ def create_draft_course(request):
     return Response({"course_id": course.id}, status=status.HTTP_201_CREATED)
 
 
-def call_ai_for_next_place(region, current_names, last_name, desired_category, places_data, user=None, group=None):
+def call_ai_for_next_place(region, current_names, last_name, desired_category, places_data, user=None, group=None, present_categories=None):
     """현재 동선의 '다음 장소' 후보를 LLM으로 순위화한다. (LLMLog 기록은 finally에서 보장)"""
     from .models import LLMLog
+    present_categories = present_categories or []
 
     gms_key = getattr(settings, 'GMS_API_KEY', '')
     gms_url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
@@ -588,7 +651,8 @@ def call_ai_for_next_place(region, current_names, last_name, desired_category, p
 지역: {region}
 현재까지 동선: {' → '.join(current_names) or '없음'}
 마지막 방문 장소: {last_name or '없음'}
-원하는 다음 카테고리: {desired_category or '제한 없음'}
+이미 코스에 포함된 카테고리: {', '.join(present_categories) or '없음'}
+원하는 다음 카테고리: {desired_category or '제한 없음(다양성 우선)'}
 
 [선택 가능한 후보] — 아래 목록의 place_id 중에서만 선택하세요. dist_min은 마지막 장소로부터의 도보 시간(분)입니다.
 {json.dumps(places_data, ensure_ascii=False)}
@@ -596,7 +660,9 @@ def call_ai_for_next_place(region, current_names, last_name, desired_category, p
 규칙:
 - 반드시 위 목록에 존재하는 place_id만 사용하세요. 목록에 없는 id는 절대 생성하지 마세요.
 - 이미 동선에 포함된 장소는 추천하지 마세요.
-- dist_min이 작은(도보로 가까운) 장소를 우선하되, 동선의 다양성(같은 카테고리 반복 회피)도 고려하세요.
+- '원하는 다음 카테고리'가 지정되면 그 종류를 우선하세요.
+- 지정이 없으면 이미 코스에 있는 카테고리(특히 음식점/맛집)는 피하고, 아직 없는 종류(카페·명소·전시·산책 등)로 다양하게 추천해 같은 카테고리가 반복되지 않게 하세요.
+- dist_min이 작은(도보로 가까운) 장소를 우선하되, 위의 다양성 규칙을 더 우선하세요.
 - rating(평점)이 있으면 가능한 한 높은 장소를 우선하세요.
 - 좋은 순서대로 최대 5개를 추천하세요.
 
@@ -708,10 +774,20 @@ def recommend_next_place(request):
         if _text_is_visitable(f"{place.name} {place.category}"):
             add_candidate(place)
 
-    # 5) 카카오 검색으로 후보 보강
-    for doc in search_kakao_keyword(f"{region} {desired_category or '맛집'}", size=15):
-        if _doc_is_visitable(doc):
-            add_candidate(get_or_create_place_from_kakao(doc))
+    # 5) 카카오 검색으로 후보 보강 — 음식점만 반복되지 않도록 다양한 카테고리를 검색한다.
+    present_cats = {c for p in current_places
+                    for c in [_coarse_category(f"{p.name} {p.category}")] if c}
+    if desired_category:
+        # 사용자가 종류를 직접 고른 경우 그 카테고리로만 검색
+        search_terms = [desired_category]
+    else:
+        # 현재 코스에 아직 없는 흐름 카테고리를 우선 검색(전부 있으면 기본 다양화 세트)
+        missing = [c for c in NEXT_FLOW_CATEGORIES if c not in present_cats]
+        search_terms = (missing or ['카페', '명소', '전시'])[:4]
+    for term in dict.fromkeys(search_terms):  # 순서 유지 + 중복 제거
+        for doc in search_kakao_keyword(f"{region} {term}", size=8):
+            if _doc_is_visitable(doc):
+                add_candidate(get_or_create_place_from_kakao(doc))
 
     # 6) 평점 필터(미조회 None은 유지)
     for pid in list(candidates_by_id.keys()):
@@ -748,7 +824,7 @@ def recommend_next_place(request):
     try:
         ai_result = call_ai_for_next_place(
             region, current_names, last_name, desired_category, places_data,
-            user=user, group=group
+            user=user, group=group, present_categories=sorted(present_cats)
         )
     except Exception:
         ai_result = None
@@ -767,10 +843,12 @@ def recommend_next_place(request):
                 ordered_ids.append(pid)
                 reasons[pid] = c.get('reason', '')
 
-    # 9) 폴백/보강: 도보 가까운 순 → 평점 높은 순
+    # 9) 폴백/보강: 코스에 없는 카테고리 우선 → 도보 가까운 순 → 평점 높은 순
     def sort_key(p):
+        cat = _coarse_category(f"{p.name} {p.category}")
+        already = 1 if (cat and cat in present_cats) else 0  # 이미 있는 카테고리는 후순위
         d = dist_from_last(p)
-        return (d if d is not None else 9999, -(p.rating_avg or 0))
+        return (already, d if d is not None else 9999, -(p.rating_avg or 0))
     if not ordered_ids:
         ordered_ids = [p.id for p in sorted(candidates_by_id.values(), key=sort_key)]
 
@@ -795,6 +873,11 @@ def generate_course_personalized(request):
     people_type = request.data.get('people_type', '') or ''
     meeting_time = request.data.get('meeting_time', '') or ''
     group_id = request.data.get('group_id')
+    # 사용자가 '테마카페'를 선택한 경우 고른 유형들(없으면 빈 리스트 → 모든 테마카페 제외)
+    theme_cafes = [t for t in (request.data.get('theme_cafes') or []) if t in THEME_CAFE_TYPES]
+    allowed_theme_kw = set()
+    for t in theme_cafes:
+        allowed_theme_kw.update(THEME_CAFE_TYPES[t]['keywords'])
     selected_place_payloads = request.data.get('liked_places') or []
     selected_places = []
 
@@ -817,8 +900,13 @@ def generate_course_personalized(request):
         if m in MEAL_DEFS and m not in required_slots:
             required_slots.append(m)
     for c in categories:
-        if c and c not in required_slots:
-            required_slots.append(c)
+        # '테마카페'는 일반 키워드 검색 대신 선택한 유형별로 따로 검색한다(아래 처리).
+        if not c or c == '테마카페' or c in required_slots:
+            continue
+        required_slots.append(c)
+    # 테마카페 유형을 선택했으면 LLM이 반드시 포함하도록 전용 슬롯을 추가
+    if theme_cafes and '테마카페' not in required_slots:
+        required_slots.append('테마카페')
     if not required_slots:
         required_slots = ['맛집', '카페', '명소']
 
@@ -847,6 +935,8 @@ def generate_course_personalized(request):
     #    동일 검색어(예: 여러 식사 → '맛집')는 한 번만 호출하고 결과를 해당 슬롯들에 공유한다.
     query_to_slots = {}
     for slot in required_slots:
+        if slot == '테마카페':
+            continue  # 테마카페는 아래에서 선택한 유형별로 검색
         term = MEAL_DEFS[slot]['term'] if slot in MEAL_DEFS else slot
         query_to_slots.setdefault(f"{region} {term}", []).append(slot)
 
@@ -854,9 +944,21 @@ def generate_course_personalized(request):
         for doc in search_kakao_keyword(query, size=15):
             if not _doc_is_visitable(doc):
                 continue
+            # 선택하지 않은 사주/애견/고양이 등 테마·이색 카페는 일반 코스에서 제외
+            if _is_blocked_theme_cafe(f"{doc.get('place_name', '')} {doc.get('category_name', '')}", allowed_theme_kw):
+                continue
             place = get_or_create_place_from_kakao(doc)
             for slot in slots:
                 add_candidate(place, slot)
+
+    # 1.5) 테마카페: 사용자가 고른 유형만 전용 검색해 후보로 포함한다.
+    for t in theme_cafes:
+        term = THEME_CAFE_TYPES[t]['term']
+        for doc in search_kakao_keyword(f"{region} {term}", size=10):
+            if not _doc_is_visitable(doc):
+                continue
+            place = get_or_create_place_from_kakao(doc)
+            add_candidate(place, '테마카페')
 
     # 2) DB에 있는 장소(그룹/사용자 좋아요, 지역 일치)를 후보로 병합
     db_qs = None
@@ -876,6 +978,8 @@ def generate_course_personalized(request):
     if db_qs is not None:
         for place in db_qs[:20]:
             if not _text_is_visitable(f"{place.name} {place.category}"):
+                continue
+            if _is_blocked_theme_cafe(f"{place.name} {place.category}", allowed_theme_kw):
                 continue
             matched = [s for s in required_slots if s not in MEAL_DEFS and s in (place.category or '')]
             add_candidate(place, matched[0] if matched else required_slots[0])
@@ -917,7 +1021,7 @@ def generate_course_personalized(request):
         ai_result = call_ai_for_course(
             region, required_slots, places_data,
             people_type=people_type, meeting_time=meeting_time,
-            user=user, group=group
+            user=user, group=group, theme_cafes=theme_cafes
         )
     except Exception:
         ai_result = None

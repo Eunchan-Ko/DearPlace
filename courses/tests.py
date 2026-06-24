@@ -6,7 +6,10 @@ from django.urls import reverse
 
 from places.models import Place, Heart
 from courses.models import Course, CourseDetail
-from courses.views import _doc_is_visitable, _text_is_visitable
+from courses.views import (
+    _doc_is_visitable, _text_is_visitable, _is_blocked_theme_cafe, THEME_CAFE_TYPES,
+    _coarse_category, _rebuild_course_details,
+)
 
 User = get_user_model()
 
@@ -23,6 +26,139 @@ class VisitableFilterTests(TestCase):
         self.assertTrue(_doc_is_visitable({'place_name': '스타벅스 성수점', 'category_name': '음식점 > 카페'}))
         self.assertTrue(_doc_is_visitable({'place_name': '포장마차 성수', 'category_name': '음식점 > 한식'}))  # '포장전문' 아님
         self.assertTrue(_text_is_visitable('서울숲 전망대'))
+
+
+class ThemeCafeFilterTests(TestCase):
+    """사주/애견/고양이 등 테마·이색 카페가 선택하지 않으면 코스 후보에서 제외되는지 검증."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='cafetester', password='pw12345!')
+        self.client.force_login(self.user)
+        self.url = reverse('courses:generate_course_personalized')
+
+    def test_blocked_theme_cafe_unit(self):
+        # 아무 유형도 허용하지 않으면 테마/이색 카페는 차단된다.
+        self.assertTrue(_is_blocked_theme_cafe('성수 사주카페', set()))
+        self.assertTrue(_is_blocked_theme_cafe('멍멍 애견카페', set()))
+        self.assertTrue(_is_blocked_theme_cafe('야옹 고양이카페', set()))
+        # 일반 카페는 통과한다.
+        self.assertFalse(_is_blocked_theme_cafe('블루보틀 성수 카페', set()))
+        # 사용자가 해당 유형을 선택하면(키워드 허용) 통과한다.
+        allowed = set(THEME_CAFE_TYPES['사주/타로']['keywords'])
+        self.assertFalse(_is_blocked_theme_cafe('성수 사주카페', allowed))
+
+    def _heart_place(self, name, category):
+        p = Place.objects.create(name=name, category=category, address='서울 성수동 1가',
+                                 lattitude=37.5446, longtitude=127.0559)
+        Heart.objects.create(user=self.user, place=p)
+        return p
+
+    @mock.patch('courses.views.trigger_rescrape_async')
+    @mock.patch('courses.views.search_kakao_keyword', return_value=[])
+    @mock.patch('courses.views.call_ai_for_course')
+    def test_theme_cafe_excluded_when_not_selected(self, mock_ai, mock_kakao, mock_rescrape):
+        normal = self._heart_place('블루보틀 성수', '카페')
+        saju = self._heart_place('성수 사주카페', '카페')
+        captured = {}
+
+        def fake_ai(region, required_slots, places_data, **kw):
+            captured['ids'] = {p['id'] for p in places_data}
+            return {'course_title': 't', 'course_description': 'd',
+                    'steps': [{'place_id': normal.id, 'reason': 'r'}]}
+        mock_ai.side_effect = fake_ai
+
+        resp = self.client.post(self.url, data={'region': '성수동', 'categories': ['카페']},
+                                content_type='application/json')
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(normal.id, captured['ids'])
+        self.assertNotIn(saju.id, captured['ids'])  # 테마카페 미선택 → 사주카페 후보 제외
+
+    @mock.patch('courses.views.trigger_rescrape_async')
+    @mock.patch('courses.views.search_kakao_keyword', return_value=[])
+    @mock.patch('courses.views.call_ai_for_course')
+    def test_theme_cafe_included_when_selected(self, mock_ai, mock_kakao, mock_rescrape):
+        normal = self._heart_place('블루보틀 성수', '카페')
+        saju = self._heart_place('성수 사주카페', '카페')
+        captured = {}
+
+        def fake_ai(region, required_slots, places_data, **kw):
+            captured['ids'] = {p['id'] for p in places_data}
+            captured['theme_cafes'] = kw.get('theme_cafes')
+            return {'course_title': 't', 'course_description': 'd',
+                    'steps': [{'place_id': saju.id, 'reason': 'r'}]}
+        mock_ai.side_effect = fake_ai
+
+        resp = self.client.post(
+            self.url,
+            data={'region': '성수동', 'categories': ['카페', '테마카페'], 'theme_cafes': ['사주/타로']},
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(saju.id, captured['ids'])       # 사주/타로 선택 → 사주카페 포함
+        self.assertEqual(captured['theme_cafes'], ['사주/타로'])
+
+
+class RebuildDetailsRobustnessTests(TestCase):
+    """동선 재구성이 좌표 없는 장소가 섞여도 크래시하지 않고 도보 시간을 채우는지 검증."""
+
+    def test_rebuild_handles_missing_coords_without_crash(self):
+        p1 = Place.objects.create(name='좌표있음1', address='서울 성수동 1가', lattitude=37.5446, longtitude=127.0559)
+        p2 = Place.objects.create(name='좌표있음2', address='서울 성수동 2가', lattitude=37.5470, longtitude=127.0600)
+        p3 = Place.objects.create(name='좌표없음', address='서울 성수동 3가', lattitude=None, longtitude=None)
+        course = Course.objects.create(llm_title='t', llm_description='')
+
+        _rebuild_course_details(course, [p1.id, p2.id, p3.id])  # 예전엔 float(None)로 크래시
+
+        details = list(course.details.order_by('visit_order').values_list('visit_order', 'travel_time_from_prev'))
+        self.assertEqual(len(details), 3)            # 3개 모두 생성(크래시 없음)
+        self.assertEqual(details[0][1], 0)           # 첫 장소
+        self.assertGreaterEqual(details[1][1], 3)    # 좌표 있는 연속 구간은 도보시간 계산(최소 3분)
+        self.assertEqual(details[2][1], 0)           # 좌표 없는 장소로의 구간은 0(미상)
+
+
+class RecommendNextDiversityTests(TestCase):
+    """'다음 장소 추천'이 음식점만 반복하지 않고 다양한 카테고리를 검색하는지 검증."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='nexttester', password='pw12345!')
+        self.client.force_login(self.user)
+        self.url = reverse('courses:recommend_next_place')
+
+    def test_coarse_category_unit(self):
+        self.assertEqual(_coarse_category('블루보틀 음식점 > 카페'), '카페')   # 카페 우선
+        self.assertEqual(_coarse_category('성수 한식 음식점'), '맛집')
+        self.assertEqual(_coarse_category('성수 갤러리 전시'), '전시')
+        self.assertIsNone(_coarse_category('정체불명 장소'))
+
+    @mock.patch('courses.views.trigger_rescrape_async')
+    @mock.patch('courses.views.call_ai_for_next_place', return_value=None)
+    @mock.patch('courses.views.search_kakao_keyword', return_value=[])
+    def test_no_category_searches_diverse_not_only_restaurants(self, mock_kakao, mock_ai, mock_re):
+        # 현재 동선이 음식점 위주일 때
+        self.client.post(self.url, data={
+            'region': '성수동',
+            'places': [{'name': '성수 한식당', 'category': '음식점 > 한식',
+                        'address': '서울 성수동 1가', 'lattitude': 37.5, 'longtitude': 127.0}],
+        }, content_type='application/json')
+        queries = [c.args[0] for c in mock_kakao.call_args_list]
+        self.assertTrue(queries, '카카오 검색이 호출되어야 한다')
+        # '맛집' 단독 고정이 아니라 카페·명소 등 다양한 카테고리를 검색한다
+        self.assertTrue(any('카페' in q for q in queries))
+        self.assertTrue(any('명소' in q for q in queries))
+        self.assertFalse(all(q.endswith('맛집') for q in queries))
+
+    @mock.patch('courses.views.trigger_rescrape_async')
+    @mock.patch('courses.views.call_ai_for_next_place', return_value=None)
+    @mock.patch('courses.views.search_kakao_keyword', return_value=[])
+    def test_explicit_category_is_respected(self, mock_kakao, mock_ai, mock_re):
+        self.client.post(self.url, data={
+            'region': '성수동', 'category': '카페',
+            'places': [{'name': '성수 한식당', 'category': '음식점 > 한식',
+                        'address': '서울 성수동 1가', 'lattitude': 37.5, 'longtitude': 127.0}],
+        }, content_type='application/json')
+        queries = [c.args[0] for c in mock_kakao.call_args_list]
+        self.assertTrue(queries)
+        self.assertTrue(all('카페' in q for q in queries))  # 지정한 카테고리만 검색
 
 
 class GenerateCoursePersonalizedTests(TestCase):

@@ -584,6 +584,41 @@
     line-height: 1.4;
 }
 
+.ai-next-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.7rem;
+}
+
+.ai-next-chip {
+    padding: 0.35rem 0.8rem;
+    border: 1px solid rgba(232, 111, 134, 0.3);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.ai-next-chip:hover:not(:disabled) {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+.ai-next-chip.active {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: #fff;
+}
+
+.ai-next-chip:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .ai-next-list {
     display: flex;
     flex-direction: column;
