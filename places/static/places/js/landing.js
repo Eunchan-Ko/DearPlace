@@ -9,9 +9,11 @@ const MEAL_OPTIONS = [
     { value: '야식',   label: '🍜 야식',   startHour: 21, endHour: 26 },
 ];
 const CATEGORY_OPTIONS = [
-    '카페', '맛집', '명소', '전시', '공원', '액티비티',
+    '카페', '테마카페', '맛집', '명소', '전시', '공원', '액티비티',
     '쇼핑', '바/술집', '디저트', '문화생활', '산책', '전망',
 ];
+// 테마카페 유형 (백엔드 THEME_CAFE_TYPES 키와 일치해야 함)
+const THEME_CAFE_TYPE_OPTIONS = ['사주/타로', '애견', '고양이', '이색동물', '보드게임', '방탈출', '만화', '키즈', '룸/멀티방'];
 const PEOPLE_TYPES = ['연인', '친구', '가족', '직장 동료', '혼자', '모임/단체'];
 
 createApp({
@@ -59,6 +61,8 @@ createApp({
             selectedMeals: [],
             selectedCategories: [],
             categorySearch: '',
+            selectedThemeCafes: [],
+            themeCafeTypeOptions: THEME_CAFE_TYPE_OPTIONS,
             peopleType: '',
             isPublicCourse: false,
             generatingCourse: false,
@@ -167,6 +171,9 @@ createApp({
             const q = this.categorySearch.trim().toLowerCase();
             if (!q) return CATEGORY_OPTIONS;
             return CATEGORY_OPTIONS.filter(c => c.toLowerCase().includes(q));
+        },
+        isThemeCafeSelected() {
+            return this.selectedCategories.includes('테마카페');
         },
         hours12() {
             return [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
@@ -669,6 +676,15 @@ createApp({
             const i = this.selectedCategories.indexOf(value);
             if (i >= 0) this.selectedCategories.splice(i, 1);
             else this.selectedCategories.push(value);
+            // 테마카페를 해제하면 선택했던 테마 유형도 초기화
+            if (value === '테마카페' && !this.selectedCategories.includes('테마카페')) {
+                this.selectedThemeCafes = [];
+            }
+        },
+        toggleThemeCafe(value) {
+            const i = this.selectedThemeCafes.indexOf(value);
+            if (i >= 0) this.selectedThemeCafes.splice(i, 1);
+            else this.selectedThemeCafes.push(value);
         },
         generatePersonalizedCourse() {
             if (!this.region) {
@@ -694,6 +710,7 @@ createApp({
                     meeting_time: this.meetingTime,
                     meals: this.selectedMeals,
                     categories: this.selectedCategories,
+                    theme_cafes: this.isThemeCafeSelected ? this.selectedThemeCafes : [],
                     people_type: this.peopleType,
                     group_id: this.activeGroupId,
                     is_public: this.isPublicCourse
@@ -732,6 +749,7 @@ createApp({
             this.selectedMeals = [];
             this.selectedCategories = [];
             this.categorySearch = '';
+            this.selectedThemeCafes = [];
             this.peopleType = '';
             this.isPublicCourse = false;
             this.showAiModal = true;

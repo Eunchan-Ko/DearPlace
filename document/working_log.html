@@ -286,6 +286,38 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>27. 테마/이색 카페 필터링 + '테마카페' 설문 추가</h2>
+        <ul>
+            <li><strong>버그</strong>: 설문에서 '카페'를 고르면 사주카페·애견카페·고양이카페 등 이색/테마 카페가 코스 후보로 끌려와 코스에 포함되는 경우가 있었음</li>
+            <li><strong>백엔드 필터링</strong>(<code>courses/views.py</code>): <code>THEME_CAFE_TYPES</code>(유형→검색어·키워드) / <code>THEME_CAFE_KEYWORDS</code> / <code>_is_blocked_theme_cafe(text, allowed)</code> 신설. <code>generate_course_personalized</code>에서 카카오 검색·DB 후보 수집 시 <strong>사용자가 선택하지 않은 테마카페 키워드는 제외</strong>(LLM·결정론 폴백 모두 후보 자체에서 차단). 사용자가 직접 고른 오늘의 픽은 제외하지 않음</li>
+            <li><strong>'테마카페' 설문 + 후속 질문</strong>: 카테고리에 <code>테마카페</code> 추가. 선택 시 어떤 유형(사주/타로·애견·고양이·이색동물·보드게임·방탈출·만화·키즈·룸/멀티방)인지 한 번 더 묻고, 고른 유형만 <code>{지역} {유형}카페</code>로 전용 검색해 후보에 포함 + <code>테마카페</code> 전용 슬롯으로 LLM에 포함 지시(<code>landing.js</code> <code>THEME_CAFE_TYPE_OPTIONS</code>/<code>selectedThemeCafes</code>/<code>toggleThemeCafe</code>/<code>isThemeCafeSelected</code>, <code>landing.html</code> 4단계 설문에 조건부 하위 설문)</li>
+            <li><strong>프롬프트</strong>: <code>call_ai_for_course</code>에 <code>theme_cafes</code> 인자 추가, 미선택 시 "이색/테마 카페 절대 제외", 선택 시 "요청한 테마카페는 포함하되 그 외 이색 카페는 제외" 규칙 주입</li>
+            <li>검증: <code>manage.py check</code> 통과, <code>courses.tests.ThemeCafeFilterTests</code> 3건(단위 필터 + 미선택 시 사주카페 후보 제외 + 선택 시 포함) 통과, <code>courses</code>·<code>places</code> 전체 25건 통과. 프리뷰에서 '테마카페' 선택 시 하위 설문 노출·토글·전송값(theme_cafes) 동작 확인, 콘솔 에러 없음</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>28. AI 다음 장소 추천 다양화 (음식점만 반복 추천 버그 수정)</h2>
+        <ul>
+            <li><strong>버그</strong>: AI 코스 생성 후 'AI 다음 장소 추천'을 누르면 계속 음식점만 추천됨. 원인 — 프론트가 카테고리를 보내지 않아 <code>recommend_next_place</code>가 카카오 검색을 <code>desired_category or '맛집'</code>으로 처리, 후보 풀이 항상 음식점으로 채워짐</li>
+            <li><strong>다양성 인지 후보 풀</strong>(<code>courses/views.py</code>): <code>NEXT_FLOW_CATEGORIES</code> / <code>_coarse_category()</code> 신설. 카테고리 미지정 시 <strong>현재 코스에 아직 없는 카테고리</strong>(카페·명소·전시 등 최대 4종)를 검색해 다양한 후보를 모으고, 카테고리 지정 시 해당 종류만 검색. 폴백 정렬도 '이미 있는 카테고리 후순위 → 도보 → 평점'으로 변경</li>
+            <li><strong>프롬프트</strong>: <code>call_ai_for_next_place</code>에 <code>present_categories</code> 전달, "이미 있는 카테고리(특히 음식점/맛집)는 피하고 아직 없는 종류로 다양하게 추천" 규칙 강화</li>
+            <li><strong>프론트 종류 칩</strong>(<code>course.js</code>·<code>course.html</code>·<code>course.css</code>): 'AI 다음 장소 추천'에 자동 추천 + 카페/명소/맛집/전시/디저트/바·술집 칩 추가. 칩 선택 시 해당 종류로 즉시 재추천(<code>nextCategory</code>/<code>pickNextCategory</code>), 같은 칩 재클릭 시 자동 추천으로 해제</li>
+            <li>검증: <code>manage.py check</code> 통과, <code>courses.tests.RecommendNextDiversityTests</code> 3건(분류 단위 + 미지정 시 다양 검색 + 지정 시 해당 카테고리만) 통과, <code>courses</code> 전체 14건 통과, JS 구문 OK</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>29. 직접 만든/편집 코스의 도보 시간 미표시 버그 수정</h2>
+        <ul>
+            <li><strong>버그</strong>: 내가 추가/편집한 코스에서 장소 간 '도보 약 N분'이 안 뜨거나 0으로 표시됨. 원인 2가지 — (1) <code>_rebuild_course_details</code>·<code>clone_course_for_user</code>가 <code>get_route_distance_duration</code>을 직접 호출해 <strong>좌표 없는 장소가 섞이면 <code>float(None)</code>로 크래시</strong>(저장 실패·동선 손상), (2) 편집 화면에서 장소를 추가/이동/삭제해도 <code>travel_time_from_prev</code>가 0인 채 남아 저장 전까지 도보 시간이 갱신되지 않음</li>
+            <li><strong>백엔드 견고화</strong>(<code>courses/views.py</code>): 동선 재구성·복제의 도보 시간 계산을 AI 경로와 동일하게 <code>_route_or_default</code>(좌표 없으면 0, 예외 시 0)로 교체 → 크래시·동선 손상 방지. 좌표 있는 구간은 정상 계산(최소 3분)</li>
+            <li><strong>프론트 즉시 재계산</strong>(<code>courses/static/courses/js/course.js</code>): <code>recomputeTravelTimes()</code> 신설(<code>_haversineMeters</code>, 도보 4km/h·<code>Math.floor</code>·최소 3분 — 백엔드와 동일 기준). 장소 추가(<code>addSuggestedPlace</code>)·위/아래 이동·드래그 재정렬(<code>reorderStage</code>)·삭제(<code>deleteStage</code>) 직후 호출해 저장 전에도 도보 시간이 바로 갱신되도록 함. 저장 시 서버가 동일 기준으로 재계산</li>
+            <li>검증: <code>manage.py check</code> 통과, 신규 <code>courses.tests.RebuildDetailsRobustnessTests</code>(좌표 없는 장소 섞여도 크래시 없이 3개 생성·좌표 구간 ≥3분·무좌표 구간 0) 통과, <code>courses</code> 전체 15건 통과, JS haversine 값이 백엔드와 일치함 확인(449m→6분)</li>
+        </ul>
+    </div>
+
     <div class="backlog">
         <h1>추후 개발 할 일 (Backlog)</h1>
         <p>당장 구현하지는 않지만, 이후 개선을 위해 기록해 두는 항목들입니다.</p>
