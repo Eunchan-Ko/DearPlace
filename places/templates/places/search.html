@@ -46,9 +46,10 @@
                     </span>
                     <span class="header-tag points-pill">[[ user.total_points ]]p</span>
                 </a>
-                <button class="btn-mini btn-secondary" v-if="authenticated && groupPlaces.length" @click="toggleGroupPlaces" style="margin-left: 0.75rem;" :title="showGroupPlaces ? '그룹 구성원 장소 숨기기' : '그룹 구성원 장소 보기'">
-                    👥 그룹 장소 [[ showGroupPlaces ? 'ON' : 'OFF' ]]
-                </button>
+                <span class="header-tag" v-if="authenticated" style="margin-left: 0.75rem;" :title="isGroupMode ? '그룹이 찜한 곳을 함께 봅니다' : '내 찜은 그룹과 공유되지 않습니다'">
+                    [[ isGroupMode ? '👥 ' + activeGroup.name : '🧭 혼자 탐색 중' ]]
+                </span>
+                <a class="btn-mini btn-secondary" href="/" style="margin-left: 0.5rem;" title="탐색 모드 변경">모드 변경</a>
                 <button class="btn-mini btn-secondary" v-if="authenticated" @click="logout" style="margin-left: 0.75rem;">로그아웃</button>
                 <template v-else>
                     <button class="btn-mini btn-primary" @click="showLoginModal = true" style="margin-left: 0.75rem;">로그인</button>
@@ -91,6 +92,9 @@
                         <button class="tab-btn" :class="{ active: activeTab === 'results' }" @click="activeTab = 'results'">
                             검색 결과 ([[ searchResults.length ]])
                         </button>
+                        <button v-if="isGroupMode" class="tab-btn" :class="{ active: activeTab === 'group' }" @click="activeTab = 'group'">
+                            그룹이 찜한 곳 ([[ groupPlaces.length ]])
+                        </button>
                         <button class="tab-btn" :class="{ active: activeTab === 'hearts' }" @click="activeTab = 'hearts'">
                             내가 찜한 곳 ([[ heartedPlaces.length ]])
                         </button>
@@ -130,31 +134,76 @@
                     </div>
                 </div>
 
-                <!-- Tab content: Hearted Places -->
-                <div class="places-list" v-show="activeTab === 'hearts'">
-                    <div class="place-item" v-for="h in heartedPlaces" :key="h.id" :class="{ focused: isFocused(h.place) }" @click="focusPlace(h.place)">
+                <!-- Tab content: 그룹이 찜한 곳 (찜한 인원수에 따라 색 구분) -->
+                <div class="places-list" v-show="activeTab === 'group'">
+                    <div class="place-item" v-for="h in groupPlaces" :key="(h.place.id || h.place.name) + '|' + h.place.address" :class="{ focused: isFocused(h.place) }" @click="focusPlace(h.place)" :style="'border-left: 4px solid ' + favColor(h)">
                         <div class="place-info-col">
                             <span class="place-category">[[ h.place.category ]]</span>
                             <h4 class="place-title">[[ h.place.name ]]</h4>
                             <span class="place-subinfo">[[ h.place.address ]]</span>
+                            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; align-items:center;">
+                                <span class="header-tag" :style="'font-size:0.65rem; padding:0.1rem 0.45rem; background:' + favColor(h) + '22; color:' + favColor(h) + '; border-color:' + favColor(h) + '55;'">
+                                    👥 [[ h.owners.length ]]명이 찜
+                                </span>
+                                <span v-for="o in h.owners" :key="o.id" class="header-tag" style="font-size:0.65rem; padding:0.1rem 0.45rem;">
+                                    [[ o.username ]][[ o.id === (user && user.id) ? ' (나)' : '' ]]
+                                </span>
+                            </div>
                         </div>
                         <div style="display: flex; gap: 8px; align-items: center;">
                             <button class="heart-button" :class="{ active: isPinned(h.place) }" style="background: transparent; border: none; font-size: 1.2rem; cursor: pointer; filter: grayscale(100%); transition: filter 0.2s;" :style="isPinned(h.place) ? 'filter: none;' : ''" @click.stop="togglePin(h.place)" title="핵심 장소로 핀 설정">
                                 📍
                             </button>
-                            <button class="heart-button active" @click.stop="toggleHeart(h.place)">
-                                <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <button class="heart-button" :class="{ active: h.is_mine }" @click.stop="toggleHeart(h.place)" :title="h.is_mine ? '내 그룹 찜 빼기' : '나도 이 그룹 찜에 추가'">
+                                <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" :fill="h.is_mine ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2">
                                     <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
                                 </svg>
                             </button>
                         </div>
                     </div>
-                    
+
+                    <div class="list-placeholder" v-if="groupPlaces.length === 0">
+                        <svg class="placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                        </svg>
+                        <p>아직 그룹이 찜한 곳이 없어요. 장소를 검색하거나 '내가 찜한 곳'에서 하트를 눌러 그룹 찜에 추가해 보세요!</p>
+                    </div>
+                </div>
+
+                <!-- Tab content: 내가 찜한 곳 (개인 위시리스트, 그룹과 비공유) -->
+                <div class="places-list" v-show="activeTab === 'hearts'">
+                    <p v-if="isGroupMode && heartedPlaces.length" style="font-size:0.72rem; color:var(--text-secondary); padding:0.25rem 0.4rem 0.5rem; margin:0;">
+                        개인 찜은 그룹과 공유되지 않아요. 버튼을 눌러 이 장소를 그룹 찜에 추가할 수 있어요.
+                    </p>
+                    <div class="place-item" v-for="h in heartedPlaces" :key="h.id" :class="{ focused: isFocused(h.place) }" @click="focusPlace(h.place)" style="border-left: 4px solid #FF4D6D;">
+                        <div class="place-info-col">
+                            <span class="place-category">[[ h.place.category ]]</span>
+                            <h4 class="place-title">[[ h.place.name ]]</h4>
+                            <span class="place-subinfo">[[ h.place.address ]]</span>
+                            <span v-if="isGroupMode && isHearted(h.place)" class="header-tag" style="font-size:0.65rem; padding:0.1rem 0.45rem; margin-top:4px; display:inline-block; color:#2b8a3e; border-color:#b2f2bb; background:#ebfbee;">✓ 그룹 찜에 추가됨</span>
+                        </div>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <button class="heart-button" :class="{ active: isPinned(h.place) }" style="background: transparent; border: none; font-size: 1.2rem; cursor: pointer; filter: grayscale(100%); transition: filter 0.2s;" :style="isPinned(h.place) ? 'filter: none;' : ''" @click.stop="togglePin(h.place)" title="핵심 장소로 핀 설정">
+                                📍
+                            </button>
+                            <!-- 그룹 모드: 그룹 찜에 추가/빼기 / 솔로 모드: 개인 찜 취소 -->
+                            <button v-if="isGroupMode" class="btn-mini" :class="isHearted(h.place) ? 'btn-primary' : 'btn-secondary'" @click.stop="toggleHeart(h.place)">
+                                [[ isHearted(h.place) ? '그룹에서 빼기' : '＋ 그룹에 추가' ]]
+                            </button>
+                            <button v-else class="heart-button active" @click.stop="toggleHeart(h.place)" title="찜 취소">
+                                <svg style="width: 1.1rem; height: 1.1rem;" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
+                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="list-placeholder" v-if="heartedPlaces.length === 0">
                         <svg class="placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
                         </svg>
-                        <p>찜한 장소가 없습니다. 하트를 눌러 코스에 포함할 장소를 찜해 보세요!</p>
+                        <p v-if="isGroupMode">개인 찜 목록이 비어 있어요. 혼자 가기 모드에서 나만의 위시리스트를 모아 두면 여기에서 그룹 찜으로 추가할 수 있어요.</p>
+                        <p v-else>찜한 장소가 없습니다. 하트를 눌러 나만의 위시리스트를 만들어 보세요!</p>
                     </div>
                 </div>
 
@@ -190,16 +239,20 @@
                 <!-- AI course builder kick widget -->
                 <div class="ai-trigger-card course-action-card" v-if="canShowCourseActions">
                     <div class="ai-trigger-title">
-                        <span>✨ AI 개인화 코스 생성</span>
+                        <span>✨ 코스 만들기</span>
                     </div>
                     <p class="ai-trigger-desc">
-                        현재 찜해둔 장소들을 핵심으로 삼고, 부족한 부분은 AI가 카테고리별(명소, 카페, 맛집) 최적 동선으로 코스를 완성합니다.
+                        오늘의 픽을 핵심 장소로 삼아 코스를 완성하세요. AI에게 맡기거나, 직접 동선을 짤 수 있어요.
                     </p>
-                    
+
                     <div class="course-action-buttons">
-                        <button class="btn btn-primary" @click="generateCourse" :disabled="generating || !canGenerateCourse">
-                            <span v-if="!generating">[[ courseIdForAdd ? '코스에 추가하기' : '코스 생성하기' ]]</span>
+                        <!-- 코스에 추가 모드(?course_id=)에서는 기존 동작 유지 -->
+                        <button v-if="courseIdForAdd" class="btn btn-primary" @click="generateCourse" :disabled="generating || !canGenerateCourse">
+                            <span v-if="!generating">코스에 추가하기</span>
                             <span v-else class="spinner" style="width: 1.25rem; height: 1.25rem; border-width: 2px;"></span>
+                        </button>
+                        <button v-else class="btn btn-primary" @click="openBuilderModal" :disabled="!canGenerateCourse">
+                            코스 만들기
                         </button>
                         <button type="button" class="btn btn-secondary" @click="goBack">돌아가기</button>
                     </div>
@@ -207,10 +260,118 @@
 
             </div>
 
+            <!-- 코스 만들기 분기 모달 -->
+            <div class="modal-overlay" v-if="showBuilderModal" @click.self="!generatingCourse && (showBuilderModal = false)">
+                <div class="modal-content fade-in survey-modal">
+
+                    <!-- 생성 중 로딩 화면 -->
+                    <div v-if="generatingCourse" class="survey-loading">
+                        <div class="spinner big"></div>
+                        <p class="loading-title">AI가 코스를 만들고 있어요</p>
+                        <p class="loading-msg">[[ aiLoadingMessages[aiLoadingIndex] ]]</p>
+                        <p class="loading-summary">[[ resolvedRegion || '오늘의 픽' ]][[ meetingTime ? ' · ' + meetingTime : '' ]][[ selectedMeals.length ? ' · ' + selectedMeals.join(', ') : '' ]]</p>
+                    </div>
+
+                    <template v-else>
+                        <!-- Step 0: AI vs 직접 선택 -->
+                        <div v-if="builderStep === 'choose'" class="survey-step">
+                            <h3 class="modal-title">어떻게 코스를 만들까요?</h3>
+                            <p class="modal-desc">[[ isGroupMode ? '👥 ' + activeGroup.name + ' 그룹으로 함께 만드는 코스예요.' : '🧭 혼자 즐기는 코스를 만들어요.' ]]</p>
+                            <div class="builder-choice-grid">
+                                <button class="builder-choice-card" @click="chooseAiPath">
+                                    <span class="builder-choice-emoji">✨</span>
+                                    <span class="builder-choice-title">AI 코스 생성</span>
+                                    <span class="builder-choice-desc">몇 가지만 답하면 AI가 오늘의 픽과 [[ isGroupMode ? '그룹 찜' : '내 찜' ]]을 엮어 동선을 완성해요.</span>
+                                </button>
+                                <button class="builder-choice-card" @click="startManualPath" :disabled="generatingCourse">
+                                    <span class="builder-choice-emoji">🗺️</span>
+                                    <span class="builder-choice-title">직접 코스 생성</span>
+                                    <span class="builder-choice-desc">내가 직접 순서를 짜고, 필요할 때 AI에게 다음 장소를 추천받아요.</span>
+                                </button>
+                            </div>
+                            <div class="modal-actions" style="margin-top: 1.5rem;">
+                                <button class="btn btn-secondary" @click="showBuilderModal = false">닫기</button>
+                            </div>
+                        </div>
+
+                        <!-- Step AI: 설문 -->
+                        <div v-else-if="builderStep === 'ai'" class="survey-step">
+                            <h3 class="modal-title">AI 코스 설문</h3>
+                            <p class="modal-desc">[[ resolvedRegion ? resolvedRegion + ' 근처로 코스를 구성해요.' : '오늘의 픽 위치를 기준으로 코스를 구성해요.' ]]</p>
+
+                            <!-- 만남 시간 -->
+                            <div class="input-group" style="margin-top: 1rem;">
+                                <label>몇 시에 만나나요?</label>
+                                <input type="time" v-model="meetingTime">
+                            </div>
+
+                            <!-- 끼니 -->
+                            <div class="input-group" style="margin-top: 1rem;">
+                                <label>함께할 식사를 골라주세요 (선택)</label>
+                                <div class="theme-options" style="flex-wrap: wrap; gap: 0.5rem;">
+                                    <div v-for="meal in availableMeals" :key="meal.value"
+                                         class="theme-option" :class="{ active: selectedMeals.includes(meal.value) }"
+                                         @click="toggleMeal(meal.value)">
+                                        <span>[[ meal.label ]]</span>
+                                    </div>
+                                </div>
+                                <p v-if="availableMeals.length === 0" class="modal-desc" style="margin-top: 0.5rem;">선택하신 시간 이후의 식사가 없어요.</p>
+                            </div>
+
+                            <!-- 명소/산책 토글 -->
+                            <div class="input-group" style="margin-top: 1rem;">
+                                <label>중간에 명소·산책 장소를 넣을까요?</label>
+                                <div class="theme-options" style="gap: 0.5rem;">
+                                    <div class="theme-option" :class="{ active: addAttractionWalk }" @click="addAttractionWalk = true"><span>네, 넣어주세요</span></div>
+                                    <div class="theme-option" :class="{ active: !addAttractionWalk }" @click="addAttractionWalk = false"><span>식사 위주로</span></div>
+                                </div>
+                            </div>
+
+                            <!-- 동행 (솔로 모드에서만) -->
+                            <div class="input-group" style="margin-top: 1rem;" v-if="!isGroupMode">
+                                <label>누구와 함께하나요? (선택)</label>
+                                <div class="theme-options" style="flex-wrap: wrap; gap: 0.5rem;">
+                                    <div v-for="pt in peopleTypes" :key="pt"
+                                         class="theme-option" :class="{ active: peopleType === pt }"
+                                         @click="peopleType = pt">
+                                        <span>[[ pt ]]</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="modal-actions" style="margin-top: 1.5rem;">
+                                <button class="btn btn-secondary" @click="builderStep = 'choose'">이전</button>
+                                <button class="btn btn-primary" @click="submitAiCourse">코스 만들기</button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
             <!-- Right map view panel -->
             <div class="map-view-panel" style="position: relative;">
                 <div id="map" class="map-canvas"></div>
-                
+
+                <!-- 내 찜 표시 토글(빈 하트/찬 하트) + 색상 범례 -->
+                <div v-if="authenticated" style="position: absolute; top: 1rem; right: 1rem; z-index: 20; display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-end;">
+                    <button @click="toggleMyFavorites" :title="showMyFavorites ? '내가 찜한 곳 숨기기' : '내가 찜한 곳 보기'"
+                            style="background: white; border: 1px solid #eee; border-radius: 50%; width: 42px; height: 42px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;">
+                        <svg width="22" height="22" viewBox="0 0 24 24" :fill="showMyFavorites ? '#FF4D6D' : 'none'" stroke="#FF4D6D" stroke-width="2">
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                        </svg>
+                    </button>
+                    <div style="background: white; border: 1px solid #eee; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); padding: 0.5rem 0.65rem; font-size: 0.7rem; line-height: 1.7; color: var(--text-secondary);">
+                        <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#FF4D6D; display:inline-block;"></span> 내가 찜한 곳</div>
+                        <template v-if="isGroupMode">
+                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#63C7B2; display:inline-block;"></span> 1명이 찜</div>
+                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#4DABF7; display:inline-block;"></span> 2명이 찜</div>
+                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#7048E8; display:inline-block;"></span> 3명이 찜</div>
+                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#E8590C; display:inline-block;"></span> 4명+ 찜</div>
+                            <div style="display:flex; align-items:center; gap:6px; margin-top:2px; border-top:1px dashed #eee; padding-top:3px;">♥ 채움 = 내가 포함</div>
+                        </template>
+                    </div>
+                </div>
+
                 <!-- 현 지도에서 재검색 버튼 -->
                 <div v-show="showReSearchBtn" style="position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 20;">
                     <button class="btn" style="background: white; color: var(--primary-color); border: 1px solid var(--primary-color); border-radius: 20px; padding: 0.5rem 1rem; box-shadow: 0 2px 8px rgba(0,0,0,0.15); font-size: 0.9rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.4rem;" @click="searchInCurrentBounds">

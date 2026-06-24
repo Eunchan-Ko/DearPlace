@@ -1,3 +1,15 @@
+// 코스 만들기 설문 상수 (landing.js와 동일)
+const MEAL_OPTIONS = [
+    { value: '아침',   label: '🍳 아침',   startHour: 6,  endHour: 10 },
+    { value: '브런치', label: '🥐 브런치', startHour: 10, endHour: 13 },
+    { value: '점심',   label: '🍚 점심',   startHour: 11, endHour: 15 },
+    { value: '저녁',   label: '🍽️ 저녁',  startHour: 17, endHour: 21 },
+    { value: '야식',   label: '🍜 야식',   startHour: 21, endHour: 26 },
+];
+const PEOPLE_TYPES = ['연인', '친구', '가족', '직장 동료', '혼자', '모임/단체'];
+// 그룹 type → 동행(people_type) 매핑
+const GROUP_TYPE_PEOPLE = { couple: '연인', friends: '친구', family: '가족' };
+
 // Helper functions (API calls)
 async function fetchCurrentUser() {
     const res = await fetch('/api/users/current/');
@@ -132,13 +144,43 @@ function createMarker(map, place, type, onClickCallback) {
     });
     
     marker.setMap(map);
-    
+
     if (onClickCallback) {
         kakao.maps.event.addListener(marker, 'click', () => {
             onClickCallback(place);
         });
     }
-    
+
+    return { marker, latlng };
+}
+
+// 색상/채움 여부를 지정할 수 있는 하트 마커 (찜 등급별 색 구분용).
+// hexNoHash: '#' 없는 색상값, filled: true=꽉 찬 하트 / false=빈 하트(테두리만)
+const HEART_PATH = 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z';
+function buildHeartImage(hexNoHash, filled, size) {
+    const s = size || 32;
+    const fill = filled
+        ? `fill="%23${hexNoHash}"`
+        : `fill="white" stroke="%23${hexNoHash}" stroke-width="2.2"`;
+    const url = 'data:image/svg+xml;utf8,'
+        + `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${s}" height="${s}">`
+        + `<path d="${HEART_PATH}" ${fill}/></svg>`;
+    return new kakao.maps.MarkerImage(url, new kakao.maps.Size(s, s), { offset: new kakao.maps.Point(s / 2, s) });
+}
+
+function createCustomMarker(map, place, style, onClickCallback) {
+    const lat = parseFloat(place.lattitude);
+    const lng = parseFloat(place.longtitude);
+    const latlng = new kakao.maps.LatLng(lat, lng);
+    const marker = new kakao.maps.Marker({
+        position: latlng,
+        image: buildHeartImage(style.color.replace('#', ''), style.filled, style.size),
+        zIndex: style.zIndex || 0
+    });
+    marker.setMap(map);
+    if (onClickCallback) {
+        kakao.maps.event.addListener(marker, 'click', () => onClickCallback(place));
+    }
     return { marker, latlng };
 }
 
@@ -175,6 +217,34 @@ createApp({
         canGenerateCourse() {
             if (this.courseIdForAdd) return this.pinnedPlaces.length > 0;
             return Boolean(this.region) || this.pinnedPlaces.length > 0;
+        },
+        // 그룹 모드 여부 (활성 그룹이 있으면 그룹 모드, 없으면 혼자 가기 모드)
+        isGroupMode() {
+            return Boolean(this.activeGroup) && !this.isSoloMode;
+        },
+        peopleTypes() {
+            return PEOPLE_TYPES;
+        },
+        meetingHour() {
+            if (!this.meetingTime) return null;
+            const h = parseInt(this.meetingTime.split(':')[0], 10);
+            return isNaN(h) ? null : h;
+        },
+        availableMeals() {
+            // 시간 미선택 시 전체 노출, 선택 시 만남 시간 이후의 식사만 노출
+            if (this.meetingHour === null) return MEAL_OPTIONS;
+            return MEAL_OPTIONS.filter(m => m.endHour >= this.meetingHour);
+        },
+        // 코스 생성에 사용할 지역 (URL region 우선, 없으면 오늘의 픽 주소에서 추론)
+        resolvedRegion() {
+            return this.region || this.inferRegionFromPinnedPlaces();
+        }
+    },
+    watch: {
+        meetingTime() {
+            // 만남 시간보다 이른 식사 선택은 무효화한다
+            const allowed = this.availableMeals.map(m => m.value);
+            this.selectedMeals = this.selectedMeals.filter(v => allowed.includes(v));
         }
     },
     data() {
@@ -186,10 +256,21 @@ createApp({
             signupUsername: '', signupPassword: '', signupPasswordConfirm: '', signupEmail: '', signupStatus: '', signupError: '',
             region: '', theme: 'default', courseIdForAdd: null, searchQuery: '', searching: false, activeTab: 'results',
             searchResults: [], heartedPlaces: [], focusedPlace: null, pinnedPlaces: [],
-            groupPlaces: [], showGroupPlaces: true,
+            groupPlaces: [], activeGroup: null, isSoloMode: false, showMyFavorites: true,
             categories: ['음식점', '카페', '요리주점', '전시', '액티비티'], searchCategory: '', showReSearchBtn: false,
             map: null, markers: [], customOverlays: [], generating: false,
-            isMobile: false, bottomSheetHeight: 0
+            isMobile: false, bottomSheetHeight: 0,
+            // 코스 만들기 분기/설문 상태
+            showBuilderModal: false, builderStep: 'choose',
+            meetingTime: '', selectedMeals: [], addAttractionWalk: true, peopleType: '',
+            generatingCourse: false,
+            aiLoadingMessages: [
+                '가고 싶은 동네의 장소들을 모으고 있어요...',
+                '취향에 맞는 동선을 짜는 중이에요...',
+                '거리와 평점을 확인하고 있어요...',
+                '거의 다 됐어요!'
+            ],
+            aiLoadingIndex: 0, _aiLoadingTimer: null
         };
     },
     mounted() {
@@ -208,6 +289,7 @@ createApp({
     },
     beforeUnmount() {
         window.removeEventListener('resize', this.checkMobile);
+        this.stopGroupPolling();
     },
     methods: {
         getCsrfToken() {
@@ -246,20 +328,40 @@ createApp({
                 const data = await fetchCurrentUser();
                 this.user = data.user;
                 this.authenticated = data.authenticated;
+                this.activeGroup = data.active_group || null;
+                this.isSoloMode = Boolean(data.solo);
                 if (this.authenticated) {
+                    // 개인 위시리스트(내가 찜한 곳)는 두 모드 모두에서 불러온다
                     this.loadHearts();
-                    this.loadGroupHearts();
+                    if (this.isGroupMode) {
+                        // 그룹 모드: 그룹이 찜한 곳을 불러오고 주기적으로 동기화
+                        this.loadGroupHearts();
+                        this.startGroupPolling();
+                        if (this.activeTab === 'results' && !this.searchResults.length) this.activeTab = 'group';
+                    } else {
+                        // 혼자 가기 모드: 그룹 데이터/폴링 정리
+                        this.groupPlaces = [];
+                        this.stopGroupPolling();
+                    }
                 } else {
                     this.heartedPlaces = [];
                     this.groupPlaces = [];
+                    this.stopGroupPolling();
                     this.updateMarkers(true);
                 }
             } catch(e) { console.error("Error loading user data:", e); }
         },
+        // 모드에 맞는 찜 목록 재조회 (하트 토글 후 호출)
+        reloadFavorites() {
+            if (this.isGroupMode) this.loadGroupHearts();
+            else this.loadHearts();
+        },
         async loadHearts() {
             try {
-                const data = await fetchHearts();
-                this.heartedPlaces = data;
+                // 항상 개인 찜(active_group=None)만 가져온다 (그룹 모드의 '내가 찜한 곳' 탭 포함)
+                const res = await fetch('/api/places/hearts/?personal=1');
+                if (!res.ok) return;
+                this.heartedPlaces = await res.json();
                 this.updateMarkers(true);
             } catch(e) { console.error("Error loading hearts:", e); }
         },
@@ -271,9 +373,30 @@ createApp({
                 this.updateMarkers(true);
             } catch(e) { console.error("Error loading group hearts:", e); }
         },
-        toggleGroupPlaces() {
-            this.showGroupPlaces = !this.showGroupPlaces;
-            this.updateMarkers(true);
+        startGroupPolling() {
+            if (this._groupPollTimer) return;
+            // 약 15초마다 그룹 찜을 재조회해 구성원 간 변경을 준실시간 반영
+            this._groupPollTimer = setInterval(() => {
+                if (document.visibilityState === 'visible' && this.isGroupMode) this.loadGroupHearts();
+            }, 15000);
+            if (!this._onGroupFocus) {
+                this._onGroupFocus = () => {
+                    if (document.visibilityState === 'visible' && this.isGroupMode) this.loadGroupHearts();
+                };
+                document.addEventListener('visibilitychange', this._onGroupFocus);
+                window.addEventListener('focus', this._onGroupFocus);
+            }
+        },
+        stopGroupPolling() {
+            if (this._groupPollTimer) {
+                clearInterval(this._groupPollTimer);
+                this._groupPollTimer = null;
+            }
+            if (this._onGroupFocus) {
+                document.removeEventListener('visibilitychange', this._onGroupFocus);
+                window.removeEventListener('focus', this._onGroupFocus);
+                this._onGroupFocus = null;
+            }
         },
         async login() {
             this.loginError = '';
@@ -458,57 +581,51 @@ createApp({
             this.searchQuery = this.region ? `${this.region} ${cat}` : cat;
             this.searchInCurrentBounds();
         },
-        searchInCurrentBounds() {
+        // 카카오 키워드 검색은 한 페이지에 최대 15개만 반환한다.
+        // pagination으로 다음 페이지를 끝까지(최대 3페이지=45개) 모아 더 많은 spot을 보여준다.
+        runKeywordSearch(options, focusFirst) {
             if (!this.searchQuery.trim()) return;
             this.searching = true;
             this.showReSearchBtn = false;
-            
+
             const ps = new kakao.maps.services.Places();
-            const bounds = this.map.getBounds();
-            
-            ps.keywordSearch(this.searchQuery, (data, status) => {
-                this.searching = false;
+            const MAX_PAGES = 3; // 카카오 키워드 검색 한도(페이지당 15개 × 3 = 45개)
+            let collected = [];
+
+            const handle = (data, status, pagination) => {
                 if (status === kakao.maps.services.Status.OK) {
-                    this.searchResults = data.map(item => ({
+                    collected = collected.concat(data.map(item => ({
                         id: 'kakao_' + item.id, name: item.place_name, address: item.road_address_name || item.address_name,
                         phone: item.phone, category: item.category_name, lattitude: item.y, longtitude: item.x, url: item.place_url
-                    }));
+                    })));
+                    // 다음 페이지가 있으면 한도까지 계속 모은다
+                    if (pagination && pagination.hasNextPage && pagination.current < MAX_PAGES) {
+                        pagination.nextPage();
+                        return;
+                    }
+                    this.searching = false;
+                    this.searchResults = collected;
                     this.activeTab = 'results';
-                    this.updateMarkers(true);
+                    this.updateMarkers(!focusFirst);
+                    if (focusFirst && this.searchResults.length > 0) this.focusPlace(this.searchResults[0]);
                 } else if (status === kakao.maps.services.Status.ZERO_RESULT) {
-                    alert('현 지도 영역 내에 검색 결과가 없습니다.');
+                    this.searching = false;
                     this.searchResults = [];
                     this.updateMarkers(true);
+                    alert(options && options.useMapBounds ? '현 지도 영역 내에 검색 결과가 없습니다.' : '검색 결과가 존재하지 않습니다.');
                 } else {
+                    this.searching = false;
                     alert('검색 중 오류가 발생했습니다.');
                 }
-            }, { bounds: bounds, useMapBounds: true });
+            };
+
+            ps.keywordSearch(this.searchQuery, handle, options || {});
+        },
+        searchInCurrentBounds() {
+            this.runKeywordSearch({ bounds: this.map.getBounds(), useMapBounds: true }, false);
         },
         searchPlaces() {
-            if (!this.searchQuery.trim()) return;
-            this.searching = true;
-            this.showReSearchBtn = false;
-            
-            const ps = new kakao.maps.services.Places();
-            
-            ps.keywordSearch(this.searchQuery, (data, status) => {
-                this.searching = false;
-                if (status === kakao.maps.services.Status.OK) {
-                    this.searchResults = data.map(item => ({
-                        id: 'kakao_' + item.id, name: item.place_name, address: item.road_address_name || item.address_name,
-                        phone: item.phone, category: item.category_name, lattitude: item.y, longtitude: item.x, url: item.place_url
-                    }));
-                    this.activeTab = 'results';
-                    this.updateMarkers();
-                    if (this.searchResults.length > 0) this.focusPlace(this.searchResults[0]);
-                } else if (status === kakao.maps.services.Status.ZERO_RESULT) {
-                    alert('검색 결과가 존재하지 않습니다.');
-                    this.searchResults = [];
-                    this.updateMarkers();
-                } else {
-                    alert('검색 중 오류가 발생했습니다.');
-                }
-            });
+            this.runKeywordSearch({}, true);
         },
         async toggleHeart(place) {
             if (!this.authenticated) {
@@ -517,14 +634,46 @@ createApp({
             }
             try {
                 await toggleHeartAPI(place, this.getCsrfToken());
-                this.loadHearts();
+                this.reloadFavorites();
             } catch(e) { console.error("Error toggling heart:", e); }
         },
-        isHearted(place) {
-            if (place.id && !String(place.id).startsWith('kakao_')) {
-                return this.heartedPlaces.some(h => h.place.id === place.id);
+        _samePlace(a, b) {
+            if (!a || !b) return false;
+            if (a.id && b.id && !String(a.id).startsWith('kakao_') && !String(b.id).startsWith('kakao_')) {
+                return a.id === b.id;
             }
-            return this.heartedPlaces.some(h => h.place.name === place.name && h.place.address === place.address);
+            return a.name === b.name && a.address === b.address;
+        },
+        isHearted(place) {
+            // 내가 찜한 장소인지 — 그룹 모드에서는 내 기여(is_mine)만 활성으로 본다
+            const mine = this.isGroupMode
+                ? this.groupPlaces.filter(c => c.is_mine).map(c => c.place)
+                : this.heartedPlaces.map(h => h.place);
+            return mine.some(p => this._samePlace(p, place));
+        },
+        // 내 개인 위시리스트(내가 찜한 곳)에 있는 장소인지
+        isPersonalFav(place) {
+            return this.heartedPlaces.some(h => this._samePlace(h.place, place));
+        },
+        // 그룹이 찜한 곳에 있는 장소인지
+        isGroupPlace(place) {
+            return this.groupPlaces.some(c => this._samePlace(c.place, place));
+        },
+        // 찜한 사람 수(인기도)에 따른 색상 — 1명/2명/3명/4명+ 구분
+        ownerColor(count) {
+            if (count >= 4) return '#E8590C';   // 4명 이상 — 강한 주황(가장 인기)
+            if (count === 3) return '#7048E8';   // 3명 — 인디고
+            if (count === 2) return '#4DABF7';   // 2명 — 파랑
+            return '#63C7B2';                    // 1명 — 청록
+        },
+        // 그룹 찜 항목의 대표 색 — 찜한 인원수(인기도) 기준 ('N명이 찜' 뱃지와 일치)
+        favColor(entry) {
+            const count = entry && entry.owners ? entry.owners.length : 0;
+            return this.ownerColor(count);
+        },
+        toggleMyFavorites() {
+            this.showMyFavorites = !this.showMyFavorites;
+            this.updateMarkers(true);
         },
         togglePin(place) {
             const index = this.pinnedPlaces.findIndex(p => {
@@ -576,11 +725,13 @@ createApp({
 
             let existsInCurrentTab = false;
             if (this.activeTab === 'results') existsInCurrentTab = this.searchResults.some(matchPlace);
+            else if (this.activeTab === 'group') existsInCurrentTab = this.groupPlaces.some(c => matchPlace(c.place));
             else if (this.activeTab === 'hearts') existsInCurrentTab = this.heartedPlaces.some(h => matchPlace(h.place));
             else if (this.activeTab === 'pins') existsInCurrentTab = this.pinnedPlaces.some(matchPlace);
 
             if (!existsInCurrentTab) {
                 if (this.searchResults.some(matchPlace)) this.activeTab = 'results';
+                else if (this.isGroupMode && this.groupPlaces.some(c => matchPlace(c.place))) this.activeTab = 'group';
                 else if (this.heartedPlaces.some(h => matchPlace(h.place))) this.activeTab = 'hearts';
                 else if (this.pinnedPlaces.some(matchPlace)) this.activeTab = 'pins';
             }
@@ -717,30 +868,128 @@ createApp({
                 hasPoints = true;
             });
             
-            this.heartedPlaces.forEach(h => {
-                const { marker, latlng } = createMarker(this.map, h.place, 'heart', this.focusPlace);
-                this.markers.push(marker);
-                bounds.extend(latlng);
-                hasPoints = true;
-            });
-            
-            if (this.showGroupPlaces) {
-                this.groupPlaces.forEach(c => {
-                    if (!c.place || c.place.lattitude == null || c.place.longtitude == null) return;
-                    const { marker, latlng } = createMarker(this.map, c.place, 'group', this.focusPlace);
+            // 내가 찜한 곳(개인 위시리스트): 빨강 꽉 찬 하트. 토글로 숨길 수 있음.
+            // 단, 그룹도 찜한 장소는 그룹 마커가 더 위에 보여야 하므로 여기서는 그리지 않는다.
+            if (this.showMyFavorites) {
+                this.heartedPlaces.forEach(h => {
+                    if (!h.place || h.place.lattitude == null || h.place.longtitude == null) return;
+                    if (this.isGroupPlace(h.place)) return; // 그룹 찜으로 위에서 표시됨
+                    const { marker, latlng } = createCustomMarker(this.map, h.place,
+                        { color: '#FF4D6D', filled: true, size: 36, zIndex: 100 },
+                        this.focusPlace);
                     this.markers.push(marker);
                     bounds.extend(latlng);
                     hasPoints = true;
                 });
             }
 
+            // 그룹이 찜한 곳: 가장 위(최우선)에 표시해 한눈에 구분되게 한다.
+            // 찜한 인원수(인기도)별 색, 내가 포함되면(is_mine) 꽉 찬 하트, 인원이 많을수록 더 위로.
+            this.groupPlaces.forEach(c => {
+                if (!c.place || c.place.lattitude == null || c.place.longtitude == null) return;
+                const count = c.owners ? c.owners.length : 0;
+                const { marker, latlng } = createCustomMarker(this.map, c.place,
+                    { color: this.ownerColor(count), filled: c.is_mine, size: 38, zIndex: 200 + count },
+                    this.focusPlace);
+                this.markers.push(marker);
+                bounds.extend(latlng);
+                hasPoints = true;
+            });
+
+            // 오늘의 픽: 모든 마커 중 가장 위(최우선)에 표시
             this.pinnedPlaces.forEach(p => {
                 const { marker } = createMarker(this.map, p, 'pin', this.focusPlace);
+                marker.setZIndex(500);
                 this.markers.push(marker);
             });
 
             if (!preserveBounds && hasPoints && this.searchResults.length > 0) {
                 adjustMapBounds(this.map, bounds, this.isMobile, this.bottomSheetHeight);
+            }
+        },
+        // ── 코스 만들기 분기/설문 ──────────────────────────────
+        openBuilderModal() {
+            if (!this.authenticated) { this.showLoginModal = true; return; }
+            if (!this.resolvedRegion && this.pinnedPlaces.length === 0) {
+                alert("코스로 만들 장소(오늘의 픽)를 먼저 선택해주세요.");
+                return;
+            }
+            // 설문 상태 초기화
+            this.builderStep = 'choose';
+            this.meetingTime = '';
+            this.selectedMeals = [];
+            this.addAttractionWalk = true;
+            this.peopleType = '';
+            this.showBuilderModal = true;
+        },
+        chooseAiPath() {
+            this.builderStep = 'ai';
+        },
+        toggleMeal(value) {
+            const i = this.selectedMeals.indexOf(value);
+            if (i >= 0) this.selectedMeals.splice(i, 1);
+            else this.selectedMeals.push(value);
+        },
+        // 그룹 모드: 그룹 type에서 동행 추론 / 솔로 모드: 선택값(기본 '혼자')
+        resolvedPeopleType() {
+            if (this.isGroupMode) {
+                return GROUP_TYPE_PEOPLE[this.activeGroup && this.activeGroup.type] || '모임/단체';
+            }
+            return this.peopleType || '혼자';
+        },
+        async submitAiCourse() {
+            const region = this.resolvedRegion;
+            if (!region && this.pinnedPlaces.length === 0) {
+                alert("코스로 만들 장소를 먼저 선택해주세요.");
+                this.builderStep = 'choose';
+                return;
+            }
+            this.generatingCourse = true;
+            this.aiLoadingIndex = 0;
+            this._aiLoadingTimer = setInterval(() => {
+                this.aiLoadingIndex = (this.aiLoadingIndex + 1) % this.aiLoadingMessages.length;
+            }, 1500);
+
+            const requestBody = {
+                region: region,
+                meeting_time: this.meetingTime,
+                meals: this.selectedMeals,
+                categories: this.addAttractionWalk ? ['명소', '산책'] : [],
+                people_type: this.resolvedPeopleType(),
+                group_id: this.isGroupMode ? (this.activeGroup && this.activeGroup.id) : null,
+                liked_places: this.pinnedPlaces   // 오늘의 픽 = 최우선 후보
+            };
+
+            try {
+                const data = await generateCourseAPI(requestBody, this.getCsrfToken());
+                window.location.href = `/courses/${data.course_id}/`;
+            } catch (e) {
+                alert("AI 코스 생성에 실패했습니다. 다른 조건으로 다시 시도해 주세요.");
+                console.error(e);
+            } finally {
+                this.generatingCourse = false;
+                if (this._aiLoadingTimer) { clearInterval(this._aiLoadingTimer); this._aiLoadingTimer = null; }
+            }
+        },
+        async startManualPath() {
+            if (!this.authenticated) { this.showLoginModal = true; return; }
+            this.generatingCourse = true;
+            try {
+                const res = await fetch('/api/courses/draft/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.getCsrfToken() },
+                    body: JSON.stringify({
+                        group_id: this.isGroupMode ? (this.activeGroup && this.activeGroup.id) : null,
+                        places: this.pinnedPlaces   // 오늘의 픽을 서버에 즉시 영속화 (세션-only 소실 방지)
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || '코스 생성에 실패했습니다.');
+                window.location.href = `/courses/${data.course_id}/?edit=1`;
+            } catch (e) {
+                alert(e.message || '코스 생성에 실패했습니다.');
+                console.error(e);
+                this.generatingCourse = false;
             }
         },
         async generateCourse() {
