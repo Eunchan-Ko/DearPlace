@@ -76,6 +76,10 @@ createApp({
             canEditCourse: false,
             isPublicCourse: false,
             saving: false,
+
+            // AI 다음 장소 추천
+            recommending: false,
+            nextSuggestions: [],
             
             // Reviews form
             reviewRating: 5,
@@ -460,10 +464,61 @@ createApp({
             this.isModified = true;
             this.updateMap();
         },
+        // 첫 장소 주소에서 지역(앞 2토큰)을 추론한다
+        inferRegion() {
+            const first = this.sortedDetails[0] && this.sortedDetails[0].place;
+            if (!first || !first.address) return '';
+            const tokens = first.address.trim().split(/\s+/).filter(Boolean);
+            return tokens.slice(0, 2).join(' ') || tokens[0] || '';
+        },
+        // AI에게 현재 동선에 어울리는 다음 장소 후보를 요청한다
+        async recommendNext() {
+            if (this.recommending) return;
+            this.recommending = true;
+            this.nextSuggestions = [];
+            try {
+                // CourseSerializer는 group을 FK id(정수) 또는 객체로 줄 수 있으므로 둘 다 처리
+                const g = this.course && this.course.group;
+                const groupId = g && typeof g === 'object' ? g.id : (g || null);
+                const res = await fetch('/api/courses/recommend-next/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.getCsrfToken() },
+                    body: JSON.stringify({
+                        places: this.sortedDetails.map(d => d.place),
+                        region: this.inferRegion(),
+                        group_id: groupId
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || '추천을 불러오지 못했습니다.');
+                this.nextSuggestions = data.candidates || [];
+                if (this.nextSuggestions.length === 0) alert('추천할 만한 다음 장소를 찾지 못했어요.');
+            } catch (err) {
+                alert(err.message || '추천을 불러오지 못했습니다.');
+                console.error(err);
+            } finally {
+                this.recommending = false;
+            }
+        },
+        // 추천 후보를 코스 끝에 추가한다
+        addSuggestedPlace(place) {
+            if (!place) return;
+            const exists = this.sortedDetails.some(d => {
+                if (d.place.id && place.id) return d.place.id === place.id;
+                return d.place.name === place.name && d.place.address === place.address;
+            });
+            if (!exists) {
+                this.sortedDetails.push({ place: place, travel_time_from_prev: 0 });
+                this.isModified = true;
+                this.updateMap();
+            }
+            this.nextSuggestions = this.nextSuggestions.filter(s => s.place.id !== place.id);
+        },
         saveCourseEdits() {
             this.saving = true;
-            const placesPayload = this.sortedDetails.map(d => d.place.id);
-            
+            // place 전체 dict를 보내 새로 추가된 카카오 장소도 백엔드에서 안전하게 해석되도록 한다
+            const placesPayload = this.sortedDetails.map(d => d.place);
+
             fetch(`/api/courses/${this.courseId}/update/`, {
                 method: 'POST',
                 headers: {
