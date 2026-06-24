@@ -204,7 +204,8 @@ class DearPlaceTests(TestCase):
             group=self.group,
             theme=self.theme_default,
             llm_title='인기 테스트 코스',
-            llm_description='설명'
+            llm_description='설명',
+            is_public=True
         )
         url = reverse('courses:get_popular_courses')
         response = self.client.get(url)
@@ -212,3 +213,104 @@ class DearPlaceTests(TestCase):
         data = json.loads(response.content)
         self.assertTrue(len(data) > 0)
         self.assertEqual(data[0]['llm_title'], '인기 테스트 코스')
+
+
+class SoloAndGroupHeartTests(TestCase):
+    """혼자 가기(솔로) 모드 + 그룹 공유 찜 동작 검증."""
+
+    def setUp(self):
+        self.client = Client()
+        self.user_a = User.objects.create_user(username='solo_a', password='pw12345')
+        self.user_b = User.objects.create_user(username='solo_b', password='pw12345')
+        self.place1 = Place.objects.create(name='공유장소', address='서울 성동구', lattitude=37.5, longtitude=127.0)
+        self.place2 = Place.objects.create(name='개인장소', address='서울 마포구', lattitude=37.55, longtitude=126.9)
+        self.group = Group.objects.create(name='테스트그룹', type='friends')
+        GroupMember.objects.create(group=self.group, user=self.user_a, role='leader',
+                                   status=GroupMember.STATUS_ACCEPTED)
+        GroupMember.objects.create(group=self.group, user=self.user_b, role='member',
+                                   status=GroupMember.STATUS_ACCEPTED)
+
+    def test_enter_solo_mode_sets_session_flags(self):
+        self.client.login(username='solo_a', password='pw12345')
+        res = self.client.post(reverse('groups:enter_solo_mode'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(self.client.session.get('solo_mode'))
+        self.assertIsNone(self.client.session.get('active_group_id'))
+
+    def test_current_user_solo_suppresses_group_fallback(self):
+        """솔로 모드에서는 첫 그룹으로 자동 폴백되지 않고 solo=True를 반환한다."""
+        self.client.login(username='solo_a', password='pw12345')
+        session = self.client.session
+        session['solo_mode'] = True
+        session['active_group_id'] = None
+        session.save()
+        res = self.client.get(reverse('accounts:current_user'))
+        data = json.loads(res.content)
+        self.assertIsNone(data['active_group'])
+        self.assertTrue(data['solo'])
+
+    def test_current_user_falls_back_to_group_when_not_solo(self):
+        self.client.login(username='solo_a', password='pw12345')
+        res = self.client.get(reverse('accounts:current_user'))
+        data = json.loads(res.content)
+        self.assertIsNotNone(data['active_group'])
+        self.assertEqual(data['active_group']['id'], self.group.id)
+        self.assertFalse(data['solo'])
+
+    def test_get_user_hearts_solo_returns_only_personal(self):
+        """솔로 모드 개인 찜(active_group=None)만 반환하고 그룹 찜은 제외한다."""
+        Heart.objects.create(user=self.user_a, place=self.place1, active_group=self.group)  # 그룹 찜
+        Heart.objects.create(user=self.user_a, place=self.place2, active_group=None)         # 개인 찜
+        self.client.login(username='solo_a', password='pw12345')
+        session = self.client.session
+        session['solo_mode'] = True
+        session['active_group_id'] = None
+        session.save()
+        res = self.client.get(reverse('places:get_user_hearts'))
+        data = json.loads(res.content)
+        place_ids = {h['place']['id'] for h in data}
+        self.assertEqual(place_ids, {self.place2.id})
+
+    def test_get_group_hearts_includes_self_with_is_mine(self):
+        """그룹 찜은 나를 포함한 전체 구성원을 합치고, is_mine으로 내 기여를 표시한다."""
+        Heart.objects.create(user=self.user_a, place=self.place1, active_group=self.group)
+        Heart.objects.create(user=self.user_b, place=self.place1, active_group=self.group)
+        self.client.login(username='solo_a', password='pw12345')
+        session = self.client.session
+        session['active_group_id'] = self.group.id
+        session['solo_mode'] = False
+        session.save()
+        res = self.client.get(reverse('places:get_group_hearts'))
+        data = json.loads(res.content)
+        self.assertEqual(len(data), 1)
+        entry = data[0]
+        self.assertEqual(entry['place']['id'], self.place1.id)
+        self.assertTrue(entry['is_mine'])
+        owner_ids = {o['id'] for o in entry['owners']}
+        self.assertEqual(owner_ids, {self.user_a.id, self.user_b.id})
+
+    def test_get_group_hearts_not_mine_when_only_others(self):
+        Heart.objects.create(user=self.user_b, place=self.place1, active_group=self.group)
+        self.client.login(username='solo_a', password='pw12345')
+        session = self.client.session
+        session['active_group_id'] = self.group.id
+        session['solo_mode'] = False
+        session.save()
+        res = self.client.get(reverse('places:get_group_hearts'))
+        data = json.loads(res.content)
+        self.assertEqual(len(data), 1)
+        self.assertFalse(data[0]['is_mine'])
+
+    def test_get_user_hearts_personal_param_in_group_mode(self):
+        """그룹 모드여도 ?personal=1 이면 개인 위시리스트(active_group=None)만 반환한다."""
+        Heart.objects.create(user=self.user_a, place=self.place1, active_group=self.group)  # 그룹 찜
+        Heart.objects.create(user=self.user_a, place=self.place2, active_group=None)         # 개인 찜
+        self.client.login(username='solo_a', password='pw12345')
+        session = self.client.session
+        session['active_group_id'] = self.group.id  # 그룹 모드
+        session['solo_mode'] = False
+        session.save()
+        res = self.client.get(reverse('places:get_user_hearts'), {'personal': '1'})
+        data = json.loads(res.content)
+        place_ids = {h['place']['id'] for h in data}
+        self.assertEqual(place_ids, {self.place2.id})
