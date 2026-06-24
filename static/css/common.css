@@ -143,6 +143,7 @@ body {
 
 /* Simulated user controller at header */
 .user-switch-bar {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -212,6 +213,82 @@ body {
     font-size: 0.7rem;
     margin-left: 0.1rem;
     letter-spacing: 0;
+}
+
+.modal-actions.nickname-actions {
+    display: flex;
+    justify-content: flex-end;
+    grid-template-columns: none;
+}
+
+.modal-actions.nickname-actions .btn {
+    flex: 0 0 auto;
+    min-width: 132px;
+}
+
+.notification-link {
+    position: relative;
+    width: 2.4rem;
+    height: 2.4rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: var(--accent-color);
+    background: rgba(255, 230, 234, 0.34);
+    border: 1px solid rgba(232, 111, 134, 0.2);
+    text-decoration: none;
+}
+
+.notification-link svg {
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+.notification-count {
+    position: absolute;
+    top: -0.25rem;
+    right: -0.25rem;
+    min-width: 1.15rem;
+    height: 1.15rem;
+    padding: 0 0.25rem;
+    border-radius: 999px;
+    background: var(--accent-color);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 10px rgba(230, 126, 148, 0.24);
+}
+
+.like-thumb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+}
+
+.like-thumb svg {
+    width: 1.05rem;
+    height: 1.05rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.like-thumb .thumb-fill {
+    fill: rgba(232, 111, 134, 0.14);
+    stroke: none;
+}
+
+.popular-like-btn.active .like-thumb .thumb-fill,
+.course-like-btn.active .like-thumb .thumb-fill {
+    fill: currentColor;
+    opacity: 0.28;
 }
 
 .user-select-dropdown {

@@ -182,3 +182,28 @@ class CourseLikeTests(TestCase):
         self.assertEqual(liked_response.status_code, 200)
         self.assertEqual([course['id'] for course in created_response.json()], [self.course.id])
         self.assertEqual(liked_response.json(), [])
+
+    def test_popular_courses_are_sorted_by_like_count_and_limited(self):
+        users = [
+            User.objects.create_user(username=f'fan{i}', password='pw12345!')
+            for i in range(6)
+        ]
+        courses = []
+        for i in range(6):
+            course = Course.objects.create(
+                creator=self.owner,
+                llm_title=f'course {i}',
+                llm_description='description',
+                is_public=True,
+            )
+            for fan in users[:i]:
+                course.saved_by.add(fan)
+            courses.append(course)
+
+        response = self.client.get(reverse('courses:get_popular_courses'))
+
+        self.assertEqual(response.status_code, 200)
+        ids = [course['id'] for course in response.json()]
+        self.assertEqual(len(ids), 5)
+        self.assertEqual(ids[0], courses[5].id)
+        self.assertEqual(ids[1], courses[4].id)

@@ -46,6 +46,13 @@
                     </span>
                     <span class="header-tag points-pill">[[ user.total_points ]]p</span>
                 </a>
+                <a class="notification-link" v-if="authenticated && groupInvitations.length" href="/" @click.prevent="openGroupModal" title="그룹 초대 알림" aria-label="그룹 초대 알림">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M4 6h16v12H4z"/>
+                        <path d="m4 7 8 6 8-6"/>
+                    </svg>
+                    <span class="notification-count">[[ groupInvitations.length ]]</span>
+                </a>
                 <button class="btn-mini btn-secondary" v-if="authenticated" @click="logout" style="margin-left: 0.75rem;">로그아웃</button>
                 <template v-else>
                     <button class="btn-mini btn-primary" @click="showLoginModal = true" style="margin-left: 0.75rem;">로그인</button>
@@ -119,6 +126,7 @@
                     <h2>인기 코스 탐색</h2>
                     <p>다른 사용자가 공개한 코스를 둘러보고, 마음에 드는 코스는 내 코스로 저장해 수정할 수 있어요.</p>
                 </div>
+                <a class="popular-more-link" href="/popular-courses/">더보기</a>
             </div>
             <div class="popular-strip"
                  v-if="popularCourses.length"
@@ -153,7 +161,13 @@
                                 :class="{ active: c.is_liked }"
                                 @click.stop="toggleCourseLike(c)"
                                 :title="c.is_liked ? '좋아요 취소' : '좋아요'">
-                            <span class="like-icon">👍</span>
+                            <span class="like-thumb" aria-hidden="true">
+                                <svg viewBox="0 0 24 24">
+                                    <path class="thumb-fill" d="M9 20.5h8.05c1.15 0 2.14-.8 2.38-1.92l1.1-5.15A2.05 2.05 0 0 0 18.52 11H15.2l.46-2.7c.2-1.2-.2-2.42-1.08-3.26L13.8 4.3a.9.9 0 0 0-1.45.28L9.6 11H8.4v8.6c.2.58.22.9.6.9Z"/>
+                                    <path d="M8.4 20.5h8.65c1.15 0 2.14-.8 2.38-1.92l1.1-5.15A2.05 2.05 0 0 0 18.52 11H15.2l.46-2.7c.2-1.2-.2-2.42-1.08-3.26L13.8 4.3a.9.9 0 0 0-1.45.28L9.6 11H8.4"/>
+                                    <path d="M3.5 10.6h4.9v9.9H3.5z"/>
+                                </svg>
+                            </span>
                             <strong>[[ c.like_count || 0 ]]</strong>
                         </button>
                     </div>
@@ -370,7 +384,7 @@
                     <input type="text" v-model="nicknameSetup" placeholder="닉네임을 입력하세요" @keyup.enter="saveNickname">
                 </div>
                 <div v-if="nicknameSetupError" style="color: #d32f2f; margin-top: 0.75rem; font-size: 0.95rem;">[[ nicknameSetupError ]]</div>
-                <div class="modal-actions" style="margin-top: 1.5rem; justify-content: flex-end;">
+                <div class="modal-actions nickname-actions" style="margin-top: 1.5rem;">
                     <button class="btn btn-primary" @click="saveNickname" :disabled="savingNickname">
                         [[ savingNickname ? '저장 중...' : '저장하기' ]]
                     </button>
@@ -501,9 +515,14 @@
                 <p class="modal-desc">참여 중인 그룹을 선택하거나 친구를 초대하세요.</p>
 
                 <!-- 받은 그룹 초대 -->
-                <div v-if="groupInvitations.length" style="margin-bottom: 1rem; padding: 0.75rem; background: rgba(255,116,140,0.08); border-radius: 12px;">
+                <div v-if="groupInvitations.length" class="group-invite-panel" style="margin-bottom: 1rem; padding: 0.75rem; background: rgba(255,116,140,0.08); border-radius: 12px;">
                     <label style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 0.5rem;">받은 그룹 초대</label>
-                    <div v-for="inv in groupInvitations" :key="inv.membership_id" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">
+                    <div v-for="inv in groupInvitations" :key="inv.membership_id" class="group-invite-card" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">
+                        <p class="group-invite-desc">
+                            <strong>[[ user.display_name || user.nickname || user.username ]]님에게</strong>
+                            [[ inv.invited_by ? (inv.invited_by.display_name || inv.invited_by.nickname || inv.invited_by.username) : '그룹장' ]]님이
+                            <b>[[ inv.group.name ]]</b> 그룹 초대를 보냈습니다.
+                        </p>
                         <span style="flex:1; font-size:0.9rem; font-weight:600;">[[ inv.group.name ]]</span>
                         <button class="btn-mini btn-primary" @click="respondInvitation(inv.membership_id, 'accept')">수락</button>
                         <button class="btn-mini btn-secondary" @click="respondInvitation(inv.membership_id, 'reject')">거절</button>
@@ -512,22 +531,22 @@
 
                 <!-- 내 그룹 목록 (메인) -->
                 <label style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 0.5rem;">내 그룹</label>
-                <div v-if="groupsList.length" style="display:flex; flex-direction:column; gap:0.5rem; margin-bottom:1rem;">
-                    <div v-for="g in groupsList" :key="g.id" style="border:1px solid #eee; border-radius:12px; padding:0.75rem;"
-                         :style="g.id === activeGroupId ? 'border-color: var(--primary-color); background: rgba(255,116,140,0.05);' : ''">
+                <div v-if="groupsList.length" class="group-manage-list">
+                    <div v-for="g in groupsList" :key="g.id" class="group-manage-card" :class="{ active: g.id === activeGroupId }">
                         <div style="display:flex; align-items:center; gap:0.5rem;">
-                            <button @click="selectActiveGroup(g.id)" style="flex:1; text-align:left; background:none; border:none; cursor:pointer; font-weight:700; font-size:0.95rem; color:inherit;">
-                                <span v-if="g.id === activeGroupId">✅ </span>[[ g.name ]]
+                            <button @click="selectActiveGroup(g.id)" class="group-select-button">
+                                <span v-if="g.id === activeGroupId" class="active-group-indicator">✓</span>
+                                <span class="group-select-name">[[ g.name ]]</span>
                             </button>
                             <button class="btn-mini btn-secondary" @click="toggleInvitePanel(g.id)">친구 초대</button>
                         </div>
 
                         <!-- 그룹별 친구 초대 패널 -->
-                        <div v-if="inviteOpenGroupId === g.id" style="margin-top:0.6rem; border-top:1px dashed #eee; padding-top:0.6rem;">
-                            <div v-if="friendsList.length" style="max-height: 120px; overflow-y: auto;">
-                                <label v-for="f in friendsList" :key="f.id" style="display:flex; align-items:center; gap:0.5rem; padding:0.25rem 0.1rem; cursor:pointer; font-size:0.9rem;">
-                                    <input type="checkbox" :checked="existingInviteSelected.includes(f.username)" @change="toggleExistingInvitee(f.username)">
-                                    <span>[[ f.display_name || f.nickname || f.username ]]</span>
+                        <div v-if="inviteOpenGroupId === g.id" class="group-invite-inline-panel">
+                            <div v-if="friendsList.length" class="friend-invite-list compact">
+                                <label v-for="f in friendsList" :key="f.id" class="friend-invite-row">
+                                    <input class="friend-check" type="checkbox" :checked="existingInviteSelected.includes(f.username)" @change="toggleExistingInvitee(f.username)">
+                                    <span class="friend-nickname">[[ f.display_name || f.nickname || f.username ]]</span>
                                 </label>
                                 <button class="btn-mini btn-primary" style="margin-top:0.5rem;" :disabled="!existingInviteSelected.length" @click="inviteToGroup(g.id)">선택한 친구 초대하기</button>
                             </div>
@@ -602,10 +621,10 @@
 
                 <div class="input-group">
                     <label style="font-size: 0.8rem; color: var(--text-secondary); display:block; margin-bottom: 0.4rem;">친구 초대 (선택)</label>
-                    <div v-if="friendsList.length" style="max-height: 140px; overflow-y: auto; border: 1px solid #eee; border-radius: 10px; padding: 0.5rem;">
-                        <label v-for="f in friendsList" :key="f.id" style="display:flex; align-items:center; gap:0.5rem; padding:0.3rem 0.2rem; cursor:pointer; font-size:0.9rem;">
-                            <input type="checkbox" :checked="selectedInvitees.includes(f.username)" @change="toggleInvitee(f.username)">
-                            <span>[[ f.display_name || f.nickname || f.username ]]</span>
+                    <div v-if="friendsList.length" class="friend-invite-list">
+                        <label v-for="f in friendsList" :key="f.id" class="friend-invite-row">
+                            <input class="friend-check" type="checkbox" :checked="selectedInvitees.includes(f.username)" @change="toggleInvitee(f.username)">
+                            <span class="friend-nickname">[[ f.display_name || f.nickname || f.username ]]</span>
                         </label>
                     </div>
                     <p v-else style="font-size:0.8rem; color:var(--text-secondary); margin:0;">초대할 친구가 없습니다. 마이페이지에서 친구를 먼저 추가하세요.</p>

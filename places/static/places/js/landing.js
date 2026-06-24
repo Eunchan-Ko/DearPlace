@@ -374,7 +374,7 @@ createApp({
                 .catch(err => console.error("Error fetching groups:", err));
         },
         fetchPopularCourses() {
-            fetch('/api/courses/popular/')
+            fetch('/api/courses/popular/?limit=5')
                 .then(res => res.json())
                 .then(data => {
                     this.popularCourses = data;
@@ -741,8 +741,7 @@ createApp({
             window.location.href = `/courses/${this.generatedCourseId}/`;
         },
         openPopularModal() {
-            this.showPopularModal = true;
-            this.fetchPopularCourses();
+            window.location.href = '/popular-courses/';
         },
         goToSearchWorkspace() {
             if (!this.authenticated) {

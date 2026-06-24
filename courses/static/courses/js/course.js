@@ -55,6 +55,12 @@ createApp({
         return {
             user: null,
             authenticated: false,
+            invitationCount: 0,
+            needsNickname: false,
+            showNicknameModal: false,
+            nicknameSetup: '',
+            nicknameSetupError: '',
+            savingNickname: false,
             showLoginModal: false,
             loginUsername: '',
             loginPassword: '',
@@ -145,8 +151,49 @@ createApp({
                 .then(data => {
                     this.user = data.user;
                     this.authenticated = data.authenticated;
+                    this.needsNickname = Boolean(data.needs_nickname);
+                    this.showNicknameModal = this.authenticated && this.needsNickname;
+                    if (this.authenticated) this.fetchInvitationCount();
+                    else this.invitationCount = 0;
                 })
                 .catch(err => console.error("Error fetching user:", err));
+        },
+        async saveNickname() {
+            this.nicknameSetupError = '';
+            const nickname = this.nicknameSetup.trim();
+            if (!nickname) {
+                this.nicknameSetupError = '닉네임을 입력해주세요.';
+                return;
+            }
+            this.savingNickname = true;
+            try {
+                const res = await fetch('/api/users/nickname/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({ nickname })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || '닉네임 설정에 실패했습니다.');
+                this.setCsrfToken(data.csrf_token);
+                this.user = data.user;
+                this.needsNickname = false;
+                this.showNicknameModal = false;
+                this.nicknameSetup = '';
+                this.fetchCurrentUser();
+            } catch (err) {
+                this.nicknameSetupError = err.message;
+            } finally {
+                this.savingNickname = false;
+            }
+        },
+        fetchInvitationCount() {
+            fetch('/api/groups/invitations/')
+                .then(res => res.ok ? res.json() : { invitations: [] })
+                .then(data => { this.invitationCount = (data.invitations || []).length; })
+                .catch(err => console.error("Error fetching invitations:", err));
         },
         handleSocialLoginError(urlParams) {
             const socialError = urlParams.get('social_error');

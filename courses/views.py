@@ -4,6 +4,7 @@ import json          # JSON 직렬화/역직렬화를 위해 필요
 import requests      # 외부 API(Google Maps 등) 호출을 위해 필요
 from django.shortcuts import render
 from django.conf import settings
+from django.db.models import Count
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
@@ -73,6 +74,10 @@ def course_detail_page(request, course_id):
     })
 
 
+def popular_courses_page(request):
+    return render(request, 'courses/popular_courses.html')
+
+
 # 2. Get Course Detail API
 @api_view(['GET'])
 def get_course_detail(request, course_id):
@@ -94,7 +99,15 @@ def get_course_detail(request, course_id):
 @api_view(['GET'])
 def get_popular_courses(request):
     user = get_current_user(request)
-    courses = Course.objects.filter(is_public=True).order_by('-id')[:12]
+    try:
+        limit = int(request.GET.get('limit', '5'))
+    except (TypeError, ValueError):
+        limit = 5
+    courses = Course.objects.filter(is_public=True).annotate(
+        like_total=Count('saved_by')
+    ).order_by('-like_total', '-id')
+    if limit > 0:
+        courses = courses[:limit]
     serializer = CourseSerializer(courses, many=True, context={'user': user})
     return Response(serializer.data)
 

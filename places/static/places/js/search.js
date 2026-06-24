@@ -119,7 +119,7 @@ function createMarker(map, place, type, onClickCallback) {
         );
     } else if (type === 'heart') {
         image = new kakao.maps.MarkerImage(
-            'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%234A9ACD" width="32" height="32"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+            'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23E86F86" width="32" height="32"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
             new kakao.maps.Size(32, 32),
             { offset: new kakao.maps.Point(16, 32) }
         );
@@ -156,15 +156,17 @@ function createMarker(map, place, type, onClickCallback) {
 
 // 색상/채움 여부를 지정할 수 있는 하트 마커 (찜 등급별 색 구분용).
 // hexNoHash: '#' 없는 색상값, filled: true=꽉 찬 하트 / false=빈 하트(테두리만)
-const HEART_PATH = 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z';
+const HEART_PATH = 'M14 24.3C7.9 19.7 4.1 16.2 4.1 11.4C4.1 8.1 6.5 5.8 9.7 5.8C11.6 5.8 13.2 6.8 14 8.4C14.8 6.8 16.4 5.8 18.3 5.8C21.5 5.8 23.9 8.1 23.9 11.4C23.9 16.2 20.1 19.7 14 24.3Z';
 function buildHeartImage(hexNoHash, filled, size) {
     const s = size || 32;
     const fill = filled
-        ? `fill="%23${hexNoHash}"`
-        : `fill="white" stroke="%23${hexNoHash}" stroke-width="2.2"`;
+        ? `fill="%23${hexNoHash}" stroke="white" stroke-width="1.8"`
+        : `fill="white" stroke="%23${hexNoHash}" stroke-width="2"`;
     const url = 'data:image/svg+xml;utf8,'
-        + `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${s}" height="${s}">`
-        + `<path d="${HEART_PATH}" ${fill}/></svg>`;
+        + `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="${s}" height="${s}">`
+        + `<filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="1.4" flood-color="%23FF8FB3" flood-opacity="0.18"/></filter>`
+        + `<circle cx="14" cy="14" r="13" fill="white" opacity="0.94"/>`
+        + `<path d="${HEART_PATH}" ${fill} stroke-linejoin="round" filter="url(%23shadow)"/></svg>`;
     return new kakao.maps.MarkerImage(url, new kakao.maps.Size(s, s), { offset: new kakao.maps.Point(s / 2, s) });
 }
 
@@ -256,7 +258,7 @@ createApp({
             signupUsername: '', signupPassword: '', signupPasswordConfirm: '', signupEmail: '', signupStatus: '', signupError: '',
             region: '', theme: 'default', courseIdForAdd: null, searchQuery: '', searching: false, activeTab: 'results',
             searchResults: [], heartedPlaces: [], focusedPlace: null, pinnedPlaces: [],
-            groupPlaces: [], activeGroup: null, isSoloMode: false, showMyFavorites: true,
+            groupPlaces: [], groupsList: [], activeGroup: null, isSoloMode: false, showMyFavorites: true, showModeChooser: false,
             categories: ['음식점', '카페', '요리주점', '전시', '액티비티'], searchCategory: '', showReSearchBtn: false,
             map: null, markers: [], customOverlays: [], generating: false,
             isMobile: false, bottomSheetHeight: 0,
@@ -273,6 +275,7 @@ createApp({
             aiLoadingIndex: 0, _aiLoadingTimer: null,
             // 닉네임 설정 모달
             needsNickname: false, showNicknameModal: false,
+            invitationCount: 0,
             nicknameSetup: '', nicknameSetupError: '', savingNickname: false
         };
     },
@@ -335,6 +338,8 @@ createApp({
                 this.isSoloMode = Boolean(data.solo);
                 this.needsNickname = Boolean(data.needs_nickname);
                 this.showNicknameModal = this.authenticated && this.needsNickname;
+                if (this.authenticated) this.fetchInvitationCount();
+                else this.invitationCount = 0;
                 if (this.authenticated) {
                     // 개인 위시리스트(내가 찜한 곳)는 두 모드 모두에서 불러온다
                     this.loadHearts();
@@ -360,6 +365,66 @@ createApp({
         reloadFavorites() {
             if (this.isGroupMode) this.loadGroupHearts();
             else this.loadHearts();
+        },
+        async fetchInvitationCount() {
+            try {
+                const res = await fetch('/api/groups/invitations/');
+                if (!res.ok) return;
+                const data = await res.json();
+                this.invitationCount = (data.invitations || []).length;
+            } catch (e) { console.error("Error loading invitations:", e); }
+        },
+        async fetchGroupsForModeChooser() {
+            if (!this.authenticated) return;
+            try {
+                const res = await fetch('/api/groups/');
+                if (!res.ok) return;
+                this.groupsList = await res.json();
+            } catch (e) {
+                console.error("Error loading groups:", e);
+            }
+        },
+        async toggleModeChooser() {
+            if (!this.authenticated) {
+                this.showLoginModal = true;
+                return;
+            }
+            this.showModeChooser = !this.showModeChooser;
+            if (this.showModeChooser) await this.fetchGroupsForModeChooser();
+        },
+        async switchSearchGroup(groupId) {
+            if (!groupId) return;
+            try {
+                const res = await fetch('/api/groups/switch/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({ group_id: groupId })
+                });
+                if (!res.ok) throw new Error('Failed to switch group');
+                this.showModeChooser = false;
+                await this.loadUserData();
+            } catch (e) {
+                console.error("Error switching group:", e);
+            }
+        },
+        async enterSoloModeFromSearch() {
+            try {
+                const res = await fetch('/api/groups/solo/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    }
+                });
+                if (!res.ok) throw new Error('Failed to enter solo mode');
+                this.showModeChooser = false;
+                await this.loadUserData();
+            } catch (e) {
+                console.error("Error entering solo mode:", e);
+            }
         },
         async saveNickname() {
             this.nicknameSetupError = '';
@@ -699,15 +764,16 @@ createApp({
         },
         // 찜한 사람 수(인기도)에 따른 색상 — 1명/2명/3명/4명+ 구분
         ownerColor(count) {
-            if (count >= 4) return '#E8590C';   // 4명 이상 — 강한 주황(가장 인기)
-            if (count === 3) return '#7048E8';   // 3명 — 인디고
-            if (count === 2) return '#4DABF7';   // 2명 — 파랑
-            return '#63C7B2';                    // 1명 — 청록
+            if (count >= 4) return '#C9B6FF';
+            if (count === 3) return '#8EE6CF';
+            if (count === 2) return '#FFC978';
+            return '#FF8FB3';
         },
         // 그룹 찜 항목의 대표 색 — 찜한 인원수(인기도) 기준 ('N명이 찜' 뱃지와 일치)
         favColor(entry) {
             const count = entry && entry.owners ? entry.owners.length : 0;
-            return this.ownerColor(count);
+            const palette = ['#FF8FB3', '#FFC978', '#8EE6CF', '#C9B6FF'];
+            return palette[Math.min(Math.max(count, 1), 4) - 1];
         },
         toggleMyFavorites() {
             this.showMyFavorites = !this.showMyFavorites;
@@ -913,7 +979,7 @@ createApp({
                     if (!h.place || h.place.lattitude == null || h.place.longtitude == null) return;
                     if (this.isGroupPlace(h.place)) return; // 그룹 찜으로 위에서 표시됨
                     const { marker, latlng } = createCustomMarker(this.map, h.place,
-                        { color: '#FF4D6D', filled: true, size: 36, zIndex: 100 },
+                        { color: '#FF8FB3', filled: true, size: 30, zIndex: 100 },
                         this.focusPlace);
                     this.markers.push(marker);
                     bounds.extend(latlng);
@@ -927,7 +993,7 @@ createApp({
                 if (!c.place || c.place.lattitude == null || c.place.longtitude == null) return;
                 const count = c.owners ? c.owners.length : 0;
                 const { marker, latlng } = createCustomMarker(this.map, c.place,
-                    { color: this.ownerColor(count), filled: c.is_mine, size: 38, zIndex: 200 + count },
+                    { color: this.favColor(c), filled: c.is_mine, size: 32, zIndex: 200 + count },
                     this.focusPlace);
                 this.markers.push(marker);
                 bounds.extend(latlng);

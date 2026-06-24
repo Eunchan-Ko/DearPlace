@@ -46,10 +46,34 @@
                     </span>
                     <span class="header-tag points-pill">[[ user.total_points ]]p</span>
                 </a>
+                <a class="notification-link" v-if="authenticated && invitationCount > 0" href="/" title="그룹 초대 알림" aria-label="그룹 초대 알림">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M4 6h16v12H4z"/>
+                        <path d="m4 7 8 6 8-6"/>
+                    </svg>
+                    <span class="notification-count">[[ invitationCount ]]</span>
+                </a>
                 <span class="header-tag" v-if="authenticated" style="margin-left: 0.75rem;" :title="isGroupMode ? '그룹이 찜한 곳을 함께 봅니다' : '내 찜은 그룹과 공유되지 않습니다'">
                     [[ isGroupMode ? '👥 ' + activeGroup.name : '🧭 혼자 탐색 중' ]]
                 </span>
-                <a class="btn-mini btn-secondary" href="/" style="margin-left: 0.5rem;" title="탐색 모드 변경">모드 변경</a>
+                <button class="btn-mini btn-secondary mode-switch-trigger" v-if="authenticated" @click="toggleModeChooser" title="탐색 모드 변경">모드 변경</button>
+                <div class="mode-switch-popover" v-if="showModeChooser">
+                    <button class="mode-switch-option" @click="enterSoloModeFromSearch">
+                        <span class="mode-switch-icon">🧭</span>
+                        <span>
+                            <strong>혼자 탐색</strong>
+                            <small>내 찜만 보고 코스를 만들어요.</small>
+                        </span>
+                    </button>
+                    <button class="mode-switch-option" v-for="g in groupsList" :key="g.id" @click="switchSearchGroup(g.id)">
+                        <span class="mode-switch-icon">👥</span>
+                        <span>
+                            <strong>[[ g.name ]]</strong>
+                            <small>그룹 찜을 함께 봐요.</small>
+                        </span>
+                    </button>
+                    <a class="mode-switch-manage" href="/">그룹 관리하기</a>
+                </div>
                 <button class="btn-mini btn-secondary" v-if="authenticated" @click="logout" style="margin-left: 0.75rem;">로그아웃</button>
                 <template v-else>
                     <button class="btn-mini btn-primary" @click="showLoginModal = true" style="margin-left: 0.75rem;">로그인</button>
@@ -187,7 +211,7 @@
                                 📍
                             </button>
                             <!-- 그룹 모드: 그룹 찜에 추가/빼기 / 솔로 모드: 개인 찜 취소 -->
-                            <button v-if="isGroupMode" class="btn-mini" :class="isHearted(h.place) ? 'btn-primary' : 'btn-secondary'" @click.stop="toggleHeart(h.place)">
+                            <button v-if="isGroupMode" class="heart-button group-heart-button" :class="{ active: isHearted(h.place) }" @click.stop="toggleHeart(h.place)" :title="isHearted(h.place) ? '그룹 찜 빼기' : '그룹 찜 추가'">
                                 [[ isHearted(h.place) ? '그룹에서 빼기' : '＋ 그룹에 추가' ]]
                             </button>
                             <button v-else class="heart-button active" @click.stop="toggleHeart(h.place)" title="찜 취소">
@@ -361,12 +385,12 @@
                         </svg>
                     </button>
                     <div style="background: white; border: 1px solid #eee; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); padding: 0.5rem 0.65rem; font-size: 0.7rem; line-height: 1.7; color: var(--text-secondary);">
-                        <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#FF4D6D; display:inline-block;"></span> 내가 찜한 곳</div>
+                        <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#FF8FB3; display:inline-block;"></span> 내가 찜한 곳</div>
                         <template v-if="isGroupMode">
-                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#63C7B2; display:inline-block;"></span> 1명이 찜</div>
-                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#4DABF7; display:inline-block;"></span> 2명이 찜</div>
-                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#7048E8; display:inline-block;"></span> 3명이 찜</div>
-                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#E8590C; display:inline-block;"></span> 4명+ 찜</div>
+                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#FF8FB3; display:inline-block;"></span> 1명이 찜</div>
+                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#FFC978; display:inline-block;"></span> 2명이 찜</div>
+                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#8EE6CF; display:inline-block;"></span> 3명이 찜</div>
+                            <div style="display:flex; align-items:center; gap:6px;"><span style="width:11px; height:11px; border-radius:50%; background:#C9B6FF; display:inline-block;"></span> 4명+ 찜</div>
                             <div style="display:flex; align-items:center; gap:6px; margin-top:2px; border-top:1px dashed #eee; padding-top:3px;">♥ 채움 = 내가 포함</div>
                         </template>
                     </div>
@@ -395,7 +419,7 @@
                     <input type="text" v-model="nicknameSetup" placeholder="닉네임을 입력하세요" @keyup.enter="saveNickname">
                 </div>
                 <div v-if="nicknameSetupError" style="color: #d32f2f; margin-top: 0.75rem; font-size: 0.95rem;">[[ nicknameSetupError ]]</div>
-                <div class="modal-actions" style="margin-top: 1.5rem; justify-content: flex-end;">
+                <div class="modal-actions nickname-actions" style="margin-top: 1.5rem;">
                     <button class="btn btn-primary" @click="saveNickname" :disabled="savingNickname">
                         [[ savingNickname ? '저장 중...' : '저장하기' ]]
                     </button>

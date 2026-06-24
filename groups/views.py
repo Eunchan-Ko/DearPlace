@@ -11,7 +11,13 @@ from places.utils import get_current_user
 
 
 def _serialize_member_user(user):
-    return {"id": user.id, "username": user.username, "status": user.status}
+    return {
+        "id": user.id,
+        "username": user.username,
+        "nickname": user.nickname,
+        "display_name": user.nickname or user.first_name or user.username,
+        "status": user.status
+    }
 
 
 @api_view(['GET', 'POST'])
@@ -167,10 +173,16 @@ def my_invitations(request):
     pending = GroupMember.objects.filter(
         user=user, status=GroupMember.STATUS_PENDING
     ).select_related('group')
-    invitations = [
-        {"membership_id": m.id, "group": GroupSerializer(m.group).data}
-        for m in pending
-    ]
+    invitations = []
+    for m in pending:
+        leader = GroupMember.objects.filter(
+            group=m.group, role='leader', status=GroupMember.STATUS_ACCEPTED
+        ).select_related('user').first()
+        invitations.append({
+            "membership_id": m.id,
+            "group": GroupSerializer(m.group).data,
+            "invited_by": _serialize_member_user(leader.user) if leader else None,
+        })
     return Response({"invitations": invitations})
 
 

@@ -311,5 +311,75 @@
         </div>
     </div>
 
+    <div class="commit-group">
+        <h2>19. 그룹 초대 알림 및 인기코스 전체보기 개선</h2>
+        <ul>
+            <li><code>static/css/common.css</code>, <code>places/templates/places/landing.html</code>, <code>places/templates/places/search.html</code>, <code>courses/templates/courses/course.html</code>: 로그인 사용자의 pending 그룹 초대가 있으면 마이페이지 옆에 쪽지 모양 알림 배지를 표시하도록 추가했다. 랜딩에서는 클릭 시 그룹 관리 모달을 열어 바로 초대를 확인할 수 있다.</li>
+            <li><code>courses/views.py</code>, <code>courses/urls.py</code>, <code>courses/templates/courses/popular_courses.html</code>, <code>courses/static/courses/js/popular_courses.js</code>: <code>/popular-courses/</code> 전체 인기코스 페이지를 추가하고, 공개 코스를 좋아요 수 내림차순으로 조회하도록 변경했다. 메인 API 기본값은 상위 5개만 내려주며 전체 페이지는 <code>limit=0</code>으로 전체를 가져온다.</li>
+            <li><code>places/templates/places/landing.html</code>, <code>places/static/places/js/landing.js</code>, <code>places/static/places/css/landing.css</code>: 메인 인기코스 영역은 좋아요 상위 5개만 표시하고, 더보기 링크와 기존 인기코스 탐색 카드가 전체 인기코스 페이지로 이동하도록 바꿨다.</li>
+            <li><code>places/templates/places/search.html</code>, <code>places/static/places/js/search.js</code>, <code>places/static/places/css/search.css</code>: 그룹 코스 생성/장소 선택 흐름의 하트 버튼과 하트 마커 색감을 메인 디자인에 맞는 핑크 SVG 하트 스타일로 정리했다.</li>
+            <li><code>courses/tests.py</code>: 인기코스가 좋아요 수 기준으로 정렬되고 기본 응답이 5개로 제한되는지 검증하는 테스트를 추가했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>20. 구글 소셜 닉네임 강제 및 그룹 초대/하트 UI 보정</h2>
+        <ul>
+            <li><code>accounts/views.py</code>, <code>accounts/tests.py</code>: 구글 소셜 계정이 <code>google_...</code> 형태를 닉네임처럼 가진 경우에도 닉네임 설정이 필요하도록 판정 조건을 보강했다.</li>
+            <li><code>courses/templates/courses/course.html</code>, <code>courses/static/courses/js/course.js</code>, <code>courses/templates/courses/popular_courses.html</code>, <code>courses/static/courses/js/popular_courses.js</code>: 구글/카카오 소셜 로그인 후 코스 상세나 인기코스 전체 페이지로 돌아와도 닉네임 설정 모달이 뜨고 저장할 수 있도록 추가했다.</li>
+            <li><code>groups/views.py</code>, <code>groups/tests.py</code>: 그룹 초대 목록 응답에 초대한 사람(<code>invited_by</code>) 정보를 포함해 알림 모달에서 누가 어떤 그룹에 초대했는지 설명할 수 있게 했다.</li>
+            <li><code>places/templates/places/landing.html</code>, <code>places/static/places/css/landing.css</code>: 알림 배지로 열린 그룹 관리 모달에서 “나에게 누가 어떤 그룹 초대를 보냈는지” 설명과 수락/거절 버튼이 함께 보이도록 초대 카드를 정리했다.</li>
+            <li><code>places/static/places/js/search.js</code>, <code>places/static/places/css/search.css</code>: 그룹별 코스 생성/장소 선택의 하트 마커를 더 작은 크기의 둥근 배경 하트로 바꾸고, 색상 팔레트를 메인 디자인과 어울리는 민트/피치/라벤더/블러시 조합으로 조정했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>21. 소셜 닉네임/그룹 초대/탐색 모드 UI 정리</h2>
+        <ul>
+            <li><code>static/css/common.css</code>, <code>places/templates/places/landing.html</code>, <code>places/templates/places/search.html</code>, <code>courses/templates/courses/course.html</code>, <code>courses/templates/courses/popular_courses.html</code>: 소셜 로그인 닉네임 설정 모달의 저장 버튼이 오른쪽에 자연스럽게 정렬되도록 공통 액션 스타일을 추가했다.</li>
+            <li><code>places/templates/places/landing.html</code>, <code>places/static/places/css/landing.css</code>: 그룹 만들기/그룹별 친구 초대 목록의 체크박스와 닉네임을 카드형 행으로 정렬하고, 현재 선택 그룹 체크 표시를 메인 디자인 색감의 둥근 배지로 변경했다.</li>
+            <li><code>places/templates/places/search.html</code>, <code>places/static/places/js/search.js</code>, <code>places/static/places/css/search.css</code>: 검색 화면의 모드 변경 버튼이 메인으로 이동하지 않고 작은 선택 패널을 열어 혼자 탐색 또는 그룹 탐색으로 바로 전환되도록 수정했다.</li>
+            <li><code>places/static/places/js/search.js</code>, <code>places/static/places/css/search.css</code>: 그룹 코스 생성 지도 하트 마커를 더 작은 둥근 하트 SVG로 다시 조정하고, 인원수별 색상을 핑크/피치/민트/라벤더 계열로 통일했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>22. 그룹 코스 하트 마커 재보정</h2>
+        <ul>
+            <li><code>places/static/places/js/search.js</code>, <code>places/static/places/css/search.css</code>: 그룹 코스 생성 지도 하트 경로를 더 넓고 통통한 형태로 변경하고, 마커 크기를 조금 키워 말라 보이지 않도록 보정했다.</li>
+            <li><code>places/static/places/js/search.js</code>: 찜 인원수별 하트 색상을 밝은 파스텔 톤의 핑크/피치/민트/라일락 조합으로 다시 조정했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>23. 지도 하트 색상 범례 동기화</h2>
+        <ul>
+            <li><code>places/templates/places/search.html</code>: 지도 우측 상단 색상 설명칸의 개인 찜 및 인원수별 그룹 찜 색상을 실제 하트 마커 팔레트와 동일한 파스텔 톤으로 반영했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>24. 인기코스 미니 지도 선 굵기 보정</h2>
+        <ul>
+            <li><code>places/templates/places/landing.html</code>, <code>courses/templates/courses/popular_courses.html</code>: 인기코스 미니 지도 SVG가 비율을 무시하고 늘어나지 않도록 <code>preserveAspectRatio</code>를 조정했다.</li>
+            <li><code>places/static/places/css/landing.css</code>: 미니 지도 경로에 <code>vector-effect: non-scaling-stroke</code>를 적용해 카드 크기와 경로 방향에 따른 선 굵기 차이를 줄였다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>25. 인기코스 미니 지도 선 스타일 원복</h2>
+        <ul>
+            <li><code>places/templates/places/landing.html</code>, <code>courses/templates/courses/popular_courses.html</code>, <code>places/static/places/css/landing.css</code>: 미니 지도 선 굵기 보정 변경이 시각적으로 어울리지 않아 기존 <code>preserveAspectRatio="none"</code> 및 기본 stroke 렌더링 방식으로 되돌렸다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>26. 코스 좋아요 아이콘 따봉 SVG 통일</h2>
+        <ul>
+            <li><code>places/templates/places/landing.html</code>, <code>courses/templates/courses/popular_courses.html</code>, <code>courses/templates/courses/course.html</code>: 메인 인기코스, 인기코스 전체 페이지, 코스 상세의 좋아요 아이콘을 기본 이모지/하트 대신 직접 그린 따봉 SVG로 통일했다.</li>
+            <li><code>static/css/common.css</code>, <code>places/static/places/css/landing.css</code>, <code>places/static/places/css/course.css</code>: 새 따봉 아이콘의 크기, 채움, 활성 상태 스타일을 공통으로 정리했다.</li>
+        </ul>
+    </div>
+
 </body>
 </html>
