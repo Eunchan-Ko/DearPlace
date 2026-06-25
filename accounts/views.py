@@ -56,6 +56,8 @@ def _needs_nickname(user):
     nickname = (getattr(user, 'nickname', '') or '').strip()
     if not nickname:
         return True
+    if user.username.startswith(('kakao_', 'google_')) and nickname == user.username:
+        return True
     generic_names = {
         'Kakao 사용자', 'Google 사용자',
         'Kakao ?ъ슜??', 'Google ?ъ슜??',

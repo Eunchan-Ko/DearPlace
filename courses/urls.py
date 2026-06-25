@@ -4,6 +4,7 @@ from . import views
 app_name = 'courses'
 
 urlpatterns = [
+    path('popular-courses/', views.popular_courses_page, name='popular_courses_page'),
     path('courses/<int:course_id>/', views.course_detail_page, name='course_detail_page'),
     
     # API endpoints

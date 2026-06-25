@@ -47,6 +47,158 @@ h1 {
     font-size: 0.92rem;
 }
 
+.popular-more-link {
+    flex-shrink: 0;
+    color: var(--accent-color);
+    background: rgba(255, 255, 255, 0.76);
+    border: 1px solid rgba(232, 111, 134, 0.18);
+    border-radius: 999px;
+    padding: 0.55rem 0.85rem;
+    text-decoration: none;
+    font-size: 0.86rem;
+    font-weight: 800;
+    box-shadow: 0 6px 16px rgba(230, 126, 148, 0.08);
+}
+
+.group-invite-panel {
+    border: 1px solid rgba(232, 111, 134, 0.16);
+    box-shadow: 0 8px 20px rgba(230, 126, 148, 0.07);
+}
+
+.group-invite-card {
+    padding: 0.75rem;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.82);
+    border: 1px solid rgba(255, 230, 234, 0.7);
+    flex-wrap: wrap;
+}
+
+.group-invite-desc {
+    flex: 1 1 100%;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.group-invite-desc strong,
+.group-invite-desc b {
+    color: var(--text-primary);
+}
+
+.group-invite-card > span {
+    display: none;
+}
+
+.group-manage-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-bottom: 1rem;
+}
+
+.group-manage-card {
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 16px;
+    padding: 0.78rem;
+    background: rgba(255, 255, 255, 0.72);
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.group-manage-card.active {
+    border-color: rgba(232, 111, 134, 0.36);
+    background: linear-gradient(135deg, rgba(255, 248, 250, 0.96), rgba(246, 243, 255, 0.82));
+    box-shadow: 0 8px 20px rgba(230, 126, 148, 0.08);
+}
+
+.group-select-button {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    text-align: left;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: inherit;
+    min-width: 0;
+}
+
+.group-select-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.active-group-indicator {
+    width: 1.45rem;
+    height: 1.45rem;
+    flex: 0 0 1.45rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    color: #fff;
+    background: linear-gradient(135deg, #f08fa3, #c7a4e8);
+    box-shadow: 0 5px 12px rgba(230, 126, 148, 0.2);
+    font-size: 0.82rem;
+    font-weight: 900;
+}
+
+.group-invite-inline-panel {
+    margin-top: 0.65rem;
+    border-top: 1px dashed rgba(232, 111, 134, 0.22);
+    padding-top: 0.65rem;
+}
+
+.friend-invite-list {
+    max-height: 150px;
+    overflow-y: auto;
+    border: 1px solid rgba(232, 111, 134, 0.14);
+    border-radius: 14px;
+    padding: 0.45rem;
+    background: rgba(255, 255, 255, 0.76);
+}
+
+.friend-invite-list.compact {
+    max-height: 126px;
+}
+
+.friend-invite-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 2.35rem;
+    padding: 0.38rem 0.5rem;
+    cursor: pointer;
+    border-radius: 12px;
+    font-size: 0.92rem;
+    transition: background 0.16s ease;
+}
+
+.friend-invite-row:hover {
+    background: rgba(255, 230, 234, 0.36);
+}
+
+.friend-check {
+    width: 1.05rem;
+    height: 1.05rem;
+    flex: 0 0 1.05rem;
+    accent-color: var(--accent-color);
+}
+
+.friend-nickname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
 .popular-strip {
     display: grid;
     grid-auto-flow: column;
@@ -755,7 +907,7 @@ h1 {
     border-color: var(--accent-color);
 }
 
-.popular-like-btn .like-icon {
+.popular-like-btn .like-thumb {
     background: transparent;
     padding: 0;
     border-radius: 0;

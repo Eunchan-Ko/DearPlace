@@ -49,6 +49,20 @@ class AccountsAuthTests(TestCase):
         self.assertEqual(response.json().get('user', {}).get('username'), 'testuser')
         self.assertTrue(response.json().get('authenticated'))
 
+    def test_google_username_nickname_still_requires_setup(self):
+        User = get_user_model()
+        user = User.objects.create_user(
+            username='google_10934234',
+            password='password123',
+            nickname='google_10934234'
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse('accounts:current_user'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json().get('needs_nickname'))
+
     def test_duplicate_nickname_is_rejected(self):
         User = get_user_model()
         User.objects.create_user(username='nickowner', password='password123', nickname='같은닉네임')

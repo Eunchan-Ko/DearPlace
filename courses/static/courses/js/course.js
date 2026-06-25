@@ -55,6 +55,12 @@ createApp({
         return {
             user: null,
             authenticated: false,
+            invitationCount: 0,
+            needsNickname: false,
+            showNicknameModal: false,
+            nicknameSetup: '',
+            nicknameSetupError: '',
+            savingNickname: false,
             showLoginModal: false,
             loginUsername: '',
             loginPassword: '',
@@ -80,6 +86,8 @@ createApp({
             // AI 다음 장소 추천
             recommending: false,
             nextSuggestions: [],
+            nextCategory: '',  // '' = 자동(다양성), 그 외 = 해당 종류로 추천
+            nextCategoryOptions: ['카페', '명소', '맛집', '전시', '디저트', '바/술집'],
             // 저장 결과 모달
             showSaveResultModal: false,
             saveResultTitle: '',
@@ -145,8 +153,49 @@ createApp({
                 .then(data => {
                     this.user = data.user;
                     this.authenticated = data.authenticated;
+                    this.needsNickname = Boolean(data.needs_nickname);
+                    this.showNicknameModal = this.authenticated && this.needsNickname;
+                    if (this.authenticated) this.fetchInvitationCount();
+                    else this.invitationCount = 0;
                 })
                 .catch(err => console.error("Error fetching user:", err));
+        },
+        async saveNickname() {
+            this.nicknameSetupError = '';
+            const nickname = this.nicknameSetup.trim();
+            if (!nickname) {
+                this.nicknameSetupError = '닉네임을 입력해주세요.';
+                return;
+            }
+            this.savingNickname = true;
+            try {
+                const res = await fetch('/api/users/nickname/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: JSON.stringify({ nickname })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || '닉네임 설정에 실패했습니다.');
+                this.setCsrfToken(data.csrf_token);
+                this.user = data.user;
+                this.needsNickname = false;
+                this.showNicknameModal = false;
+                this.nicknameSetup = '';
+                this.fetchCurrentUser();
+            } catch (err) {
+                this.nicknameSetupError = err.message;
+            } finally {
+                this.savingNickname = false;
+            }
+        },
+        fetchInvitationCount() {
+            fetch('/api/groups/invitations/')
+                .then(res => res.ok ? res.json() : { invitations: [] })
+                .then(data => { this.invitationCount = (data.invitations || []).length; })
+                .catch(err => console.error("Error fetching invitations:", err));
         },
         handleSocialLoginError(urlParams) {
             const socialError = urlParams.get('social_error');
@@ -385,12 +434,38 @@ createApp({
                 window.open(`https://map.kakao.com/?q=${query}`, '_blank', 'noopener');
             }
         },
+        // 두 좌표 간 직선거리(m). 백엔드 haversine과 동일 기준.
+        _haversineMeters(lat1, lon1, lat2, lon2) {
+            const R = 6371000, toRad = d => d * Math.PI / 180;
+            const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+            return 2 * R * Math.asin(Math.sqrt(a));
+        },
+        // 동선 편집(추가/이동/삭제) 직후 연속 장소 간 도보 시간을 즉시 재계산해 표시한다.
+        // (백엔드: 도보 4km/h, 최소 3분. 저장 시 서버가 동일 기준으로 다시 계산)
+        recomputeTravelTimes() {
+            let prev = null;
+            this.sortedDetails.forEach(d => {
+                const p = d.place;
+                let t = 0;
+                if (prev && p && prev.lattitude != null && prev.longtitude != null
+                    && p.lattitude != null && p.longtitude != null) {
+                    const m = this._haversineMeters(
+                        parseFloat(prev.lattitude), parseFloat(prev.longtitude),
+                        parseFloat(p.lattitude), parseFloat(p.longtitude));
+                    t = Math.max(3, Math.floor(m / 1.11 / 60));  // 백엔드 int()와 동일 기준
+                }
+                d.travel_time_from_prev = t;
+                prev = p;
+            });
+        },
         moveUp(idx) {
             if (idx === 0) return;
             const temp = this.sortedDetails[idx];
             this.sortedDetails[idx] = this.sortedDetails[idx - 1];
             this.sortedDetails[idx - 1] = temp;
-            
+
+            this.recomputeTravelTimes();
             this.isModified = true;
             this.updateMap();
         },
@@ -399,7 +474,8 @@ createApp({
             const temp = this.sortedDetails[idx];
             this.sortedDetails[idx] = this.sortedDetails[idx + 1];
             this.sortedDetails[idx + 1] = temp;
-            
+
+            this.recomputeTravelTimes();
             this.isModified = true;
             this.updateMap();
         },
@@ -409,6 +485,7 @@ createApp({
             const [moved] = this.sortedDetails.splice(fromIdx, 1);
             this.sortedDetails.splice(toIdx, 0, moved);
             this.focusedIndex = toIdx;
+            this.recomputeTravelTimes();
             this.isModified = true;
             this.updateMap();
         },
@@ -466,6 +543,7 @@ createApp({
                 return;
             }
             this.sortedDetails.splice(idx, 1);
+            this.recomputeTravelTimes();
             this.isModified = true;
             this.updateMap();
         },
@@ -475,6 +553,11 @@ createApp({
             if (!first || !first.address) return '';
             const tokens = first.address.trim().split(/\s+/).filter(Boolean);
             return tokens.slice(0, 2).join(' ') || tokens[0] || '';
+        },
+        // 종류 칩 선택(같은 칩 다시 누르면 자동으로 해제) 후 다시 추천
+        pickNextCategory(cat) {
+            this.nextCategory = (this.nextCategory === cat) ? '' : cat;
+            this.recommendNext();
         },
         // AI에게 현재 동선에 어울리는 다음 장소 후보를 요청한다
         async recommendNext() {
@@ -491,6 +574,7 @@ createApp({
                     body: JSON.stringify({
                         places: this.sortedDetails.map(d => d.place),
                         region: this.inferRegion(),
+                        category: this.nextCategory,
                         group_id: groupId
                     })
                 });
@@ -514,6 +598,7 @@ createApp({
             });
             if (!exists) {
                 this.sortedDetails.push({ place: place, travel_time_from_prev: 0 });
+                this.recomputeTravelTimes();
                 this.isModified = true;
                 this.updateMap();
             }

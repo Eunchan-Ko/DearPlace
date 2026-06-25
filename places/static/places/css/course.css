@@ -113,17 +113,16 @@
     transform: translateY(0);
 }
 
-.course-like-btn .like-heart {
+.course-like-btn .like-thumb {
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
 
-.course-like-btn .like-heart svg {
+.course-like-btn .like-thumb svg {
     width: 1.15rem;
     height: 1.15rem;
-    fill: transparent;
-    transition: fill 0.18s ease, transform 0.18s ease;
+    transition: transform 0.18s ease;
 }
 
 .course-like-btn .like-count {
@@ -137,7 +136,7 @@
     transition: background 0.18s ease, color 0.18s ease;
 }
 
-/* Active (liked) state — filled heart, solid accent */
+/* Active (liked) state — filled thumb, solid accent */
 .course-like-btn.active {
     color: #fff;
     border-color: transparent;
@@ -145,8 +144,7 @@
     box-shadow: 0 8px 20px rgba(230, 126, 148, 0.32);
 }
 
-.course-like-btn.active .like-heart svg {
-    fill: currentColor;
+.course-like-btn.active .like-thumb svg {
     transform: scale(1.08);
 }
 
@@ -584,6 +582,41 @@
     color: var(--text-secondary);
     margin: 0.5rem 0 0;
     line-height: 1.4;
+}
+
+.ai-next-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.7rem;
+}
+
+.ai-next-chip {
+    padding: 0.35rem 0.8rem;
+    border: 1px solid rgba(232, 111, 134, 0.3);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.ai-next-chip:hover:not(:disabled) {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+.ai-next-chip.active {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: #fff;
+}
+
+.ai-next-chip:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .ai-next-list {
