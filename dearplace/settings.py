@@ -151,6 +151,13 @@ STATICFILES_DIRS = [
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# --- Frontend (Vite SPA) ---
+# 이식 완료된 페이지는 dearplace.views.spa_view 가 SPA 셸을 서빙한다.
+# 개발(USE_VITE_DEV=True): Vite dev 서버에서 HMR로 에셋 로드 → 진입점은 Django(:8000) 하나.
+# 운영/빌드 검증(USE_VITE_DEV=False): static/spa 의 빌드 결과를 서빙.
+USE_VITE_DEV = os.getenv('USE_VITE_DEV', 'true' if DEBUG else 'false').lower() in ('1', 'true', 'yes')
+VITE_DEV_SERVER_URL = os.getenv('VITE_DEV_SERVER_URL', 'http://localhost:5173')
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 

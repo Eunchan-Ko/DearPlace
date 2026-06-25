@@ -10,6 +10,8 @@ class Course(models.Model):
     llm_title = models.CharField(max_length=200)
     llm_description = models.TextField(blank=True)
     is_public = models.BooleanField(default=False)
+    # 마이페이지 '내가 만든 코스'에서만 숨김(per-user soft delete). 인기/추천/저장 목록엔 그대로 노출.
+    is_hidden = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     # 추천용 임베딩 벡터(text-embedding-3-small, 1536차원). null=아직 미생성

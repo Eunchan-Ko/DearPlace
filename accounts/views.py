@@ -16,6 +16,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.shortcuts import redirect, render, get_object_or_404
 from django.middleware.csrf import get_token
+from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
@@ -223,8 +224,11 @@ def signup_view(request):
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+@ensure_csrf_cookie
 @api_view(['GET'])
 def current_user(request):
+    # SPA가 첫 부팅 시 이 엔드포인트를 호출하므로, 여기서 csrftoken 쿠키를 확실히 내려준다.
+    # (이후 쓰기 요청에서 클라이언트가 쿠키를 읽어 X-CSRFToken 헤더로 전송)
     user = get_current_user(request)
     active_group_id = request.session.get('active_group_id')
     solo_mode = bool(request.session.get('solo_mode'))
@@ -387,7 +391,8 @@ def user_liked_places(request, username):
             status=status.HTTP_403_FORBIDDEN
         )
 
-    hearts = Heart.objects.filter(user=target).select_related('place').order_by('-created_at')
+    # 마이페이지 목록에서만 숨긴 장소(is_hidden)는 제외한다.
+    hearts = Heart.objects.filter(user=target, is_hidden=False).select_related('place').order_by('-created_at')
     # 동일 장소 중복 제거 (그룹별로 여러 Heart가 있을 수 있음)
     seen = set()
     places = []
