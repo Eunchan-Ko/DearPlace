@@ -1,0 +1,249 @@
+// ============================================================
+//  DearPlace — Database Schema (DBML for dbdiagram.io)
+//  Django models + 실제 DB introspection(inspectdb) 기준
+//  - 테이블명은 실제 Django db_table 명을 그대로 사용
+//  - Django 내부 테이블(auth_*, django_*, accounts_user_groups,
+//    accounts_user_user_permissions)은 도메인 ERD에서 제외
+//  Docs: https://dbml.dbdiagram.io/docs
+// ============================================================
+
+Project dearplace {
+  database_type: 'PostgreSQL'
+  Note: 'DearPlace — 취향 기반 하루 코스 플래닝 서비스 (Supabase PostgreSQL + pgvector)'
+}
+
+Enum group_member_status {
+  pending  [note: '초대됨(수락 대기)']
+  accepted [note: '참여중']
+}
+
+// ───────────────────────── accounts ─────────────────────────
+
+Table accounts_user {
+  id bigint [pk, increment]
+  password varchar
+  last_login timestamp [null]
+  is_superuser boolean [default: false]
+  username varchar [unique, not null]
+  first_name varchar
+  last_name varchar
+  email varchar [note: 'AbstractUser 기본 — blank 허용, unique 아님']
+  is_staff boolean [default: false]
+  is_active boolean [default: true]
+  date_joined timestamp
+  nickname varchar [unique, null, note: '표시 이름. 소셜 신규가입은 설정 필요']
+  status varchar [note: '상태 메시지(최대 100자)']
+  total_points integer [default: 0]
+  created_at timestamp [note: '가입/갱신 시각(auto_now)']
+  Note: 'AbstractUser 확장 커스텀 유저 (AUTH_USER_MODEL)'
+}
+
+Table accounts_friend {
+  id bigint [pk, increment]
+  owner_id bigint [not null, note: '친구를 추가한 사람']
+  friend_id bigint [not null, note: '추가된 친구']
+  created_at timestamp
+  Indexes {
+    (owner_id, friend_id) [unique]
+  }
+  Note: '단방향 친구추가(승인 불필요). 그룹 초대 대상 선택용 — 친구만으로는 찜이 공유되지 않음'
+}
+
+Table accounts_pointhistory {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  amount integer [not null]
+  reason varchar
+  created_at timestamp
+}
+
+// ────────────────────────── places ──────────────────────────
+
+Table places_place {
+  id bigint [pk, increment]
+  name varchar [not null]
+  category varchar
+  address varchar
+  lattitude decimal(12,8) [null, note: '위도(의도적 오타 컬럼명 — 프론트 호환)']
+  longtitude decimal(12,8) [null, note: '경도(의도적 오타 컬럼명 — 프론트 호환)']
+  t_place_url varchar [note: 'Tmap 장소 URL']
+  kakao_place_url varchar [note: '카카오 장소 상세 URL']
+  rating_avg float [null, note: 'null=아직 미조회(실제 0.0과 구분). Selenium으로 스크래핑']
+  embedding vector [null, note: 'text-embedding-3-small 1536차원, HNSW 코사인 인덱스']
+}
+
+Table places_theme {
+  id bigint [pk, increment]
+  name varchar
+  icon_url varchar
+  ai_prompt_weight float [default: 1]
+}
+
+Table places_heart {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  place_id bigint [not null]
+  active_group_id bigint [null, note: 'null=개인 찜, 값=해당 그룹 공유 찜']
+  created_at timestamp
+  is_hidden boolean [default: false, note: '마이페이지 숨김(per-user soft delete)']
+  Indexes {
+    (user_id, place_id, active_group_id) [unique]
+  }
+  Note: '장소 찜(좋아요)'
+}
+
+Table places_routecache {
+  id bigint [pk, increment]
+  start_place_id bigint [not null]
+  end_place_id bigint [not null]
+  duration integer [note: '소요 시간(분)']
+  distance float [note: '거리(m)']
+  created_at timestamp
+  Indexes {
+    (start_place_id, end_place_id) [unique]
+  }
+  Note: '두 장소 간 도보 경로 캐시'
+}
+
+// ────────────────────────── courses ─────────────────────────
+
+Table courses_course {
+  id bigint [pk, increment]
+  creator_id bigint [null, note: '작성자(SET_NULL)']
+  group_id bigint [null, note: '그룹 코스면 소속 그룹']
+  theme_id bigint [null]
+  llm_title varchar
+  llm_description text
+  is_public boolean [default: false, note: '인기 코스 공개 여부']
+  is_hidden boolean [default: false, note: "마이페이지 '내가 만든 코스' 숨김"]
+  created_at timestamp
+  embedding vector [null, note: 'text-embedding-3-small 1536차원, HNSW 코사인 인덱스']
+}
+
+Table courses_course_saved_by {
+  id bigint [pk, increment]
+  course_id bigint [not null]
+  user_id bigint [not null]
+  Indexes {
+    (course_id, user_id) [unique]
+  }
+  Note: 'M2M 조인테이블: 코스를 저장(좋아요)한 사용자 (Course.saved_by)'
+}
+
+Table courses_coursedetail {
+  id bigint [pk, increment]
+  course_id bigint [not null]
+  place_id bigint [not null]
+  visit_order integer [note: '동선 내 방문 순서']
+  travel_time_from_prev integer [default: 0, note: '직전 장소로부터 도보(분)']
+  Note: '코스의 순서가 있는 동선 스텝 (ordering: visit_order)'
+}
+
+Table courses_review {
+  id bigint [pk, increment]
+  course_id bigint [not null]
+  user_id bigint [not null]
+  is_anonymous boolean [default: false]
+  rating integer
+  content text
+  created_at timestamp
+}
+
+Table courses_llmlog {
+  id bigint [pk, increment]
+  user_id bigint [null]
+  group_id bigint [null]
+  region varchar [null]
+  categories json [null, note: '요청 구성요소 슬롯']
+  places_data json [null, note: 'LLM에 넘긴 후보 목록']
+  prompt text
+  response_text text [null]
+  success boolean [default: false]
+  error_message text [null]
+  created_at timestamp
+  Note: '모든 LLM 호출 로깅(성공/실패 무관, finally에서 기록)'
+}
+
+Table courses_courseview {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  course_id bigint [not null]
+  viewed_at timestamp [note: '재조회 시 갱신(auto_now)']
+  Indexes {
+    (user_id, course_id) [unique]
+  }
+  Note: "사용자가 '구경한' 코스 기록 — 추천 신호"
+}
+
+// ────────────────────────── groups ──────────────────────────
+
+Table groups_group {
+  id bigint [pk, increment]
+  name varchar
+  type varchar [note: 'couple | friends | family 등']
+  status varchar [default: 'active']
+  created_at timestamp
+}
+
+Table groups_groupmember {
+  id bigint [pk, increment]
+  group_id bigint [not null]
+  user_id bigint [not null]
+  role varchar [default: 'member', note: 'leader | member']
+  status group_member_status [default: 'accepted']
+  joined_at timestamp
+  Indexes {
+    (group_id, user_id) [unique]
+  }
+}
+
+// ─────────────────────── Relationships ───────────────────────
+
+// accounts
+Ref: accounts_friend.owner_id > accounts_user.id
+Ref: accounts_friend.friend_id > accounts_user.id
+Ref: accounts_pointhistory.user_id > accounts_user.id
+
+// places
+Ref: places_heart.user_id > accounts_user.id
+Ref: places_heart.place_id > places_place.id
+Ref: places_heart.active_group_id > groups_group.id
+Ref: places_routecache.start_place_id > places_place.id
+Ref: places_routecache.end_place_id > places_place.id
+
+// courses
+Ref: courses_course.creator_id > accounts_user.id
+Ref: courses_course.group_id > groups_group.id
+Ref: courses_course.theme_id > places_theme.id
+Ref: courses_course_saved_by.course_id > courses_course.id
+Ref: courses_course_saved_by.user_id > accounts_user.id
+Ref: courses_coursedetail.course_id > courses_course.id
+Ref: courses_coursedetail.place_id > places_place.id
+Ref: courses_review.course_id > courses_course.id
+Ref: courses_review.user_id > accounts_user.id
+Ref: courses_llmlog.user_id > accounts_user.id
+Ref: courses_llmlog.group_id > groups_group.id
+Ref: courses_courseview.user_id > accounts_user.id
+Ref: courses_courseview.course_id > courses_course.id
+
+// groups
+Ref: groups_groupmember.group_id > groups_group.id
+Ref: groups_groupmember.user_id > accounts_user.id
+
+// ─────────────────── Sample records (demo) ──────────────────
+
+Records groups_group(id, name, type, status) {
+  1, '우리 커플', 'couple', 'active'
+  2, '홍대 친구들', 'friends', 'active'
+}
+
+Records groups_groupmember(id, group_id, user_id, role, status) {
+  1, 1, 7, 'leader', 'accepted'
+  2, 1, 8, 'member', 'pending'
+  3, 2, 7, 'leader', 'accepted'
+}
+
+Records places_place(id, name, category, address, rating_avg) {
+  1, '퍼지하우스', '음식점', '서울 용산구 해방촌', 4.6
+  2, '별헤는잔 삼거리점', '카페', '서울 마포구 홍대', 4.9
+}
