@@ -14,11 +14,14 @@ from .serializers import PlaceSerializer, ThemeSerializer, HeartSerializer
 from groups.models import Group
 from .utils import get_current_user, seed_database
 from .user_func import search_rating
+from courses.embeddings import queue_place_embedding
 
 logger = logging.getLogger(__name__)
 
-# Executor for background rating updates (max 2 concurrent Selenium/Chrome tasks)
-rating_update_executor = ThreadPoolExecutor(max_workers=2)
+# Executor for background rating updates. Each worker thread keeps a reused
+# headless Chrome driver (see user_func._get_driver), so worker count == max
+# concurrent browsers. 3 balances throughput against memory.
+rating_update_executor = ThreadPoolExecutor(max_workers=3)
 
 def update_rating_in_background(place_id, place_name, place_url=None):
     try:
@@ -142,6 +145,7 @@ def createPlace(request):
             if serializer.is_valid():
                 place = serializer.save()
                 rating_update_executor.submit(update_rating_in_background, place.id, poi.get('name'))
+                queue_place_embedding(place.id)
                 saved_places.append(serializer.data)
             else:
                 errors.append({"poi_name": poi.get('name'), "error_details": serializer.errors})
@@ -203,6 +207,7 @@ def toggle_heart(request):
                 # rating_avg는 비동기 평점 조회 전까지 None
             )
             rating_update_executor.submit(update_rating_in_background, place.id, name, place.kakao_place_url)
+            queue_place_embedding(place.id)
             
     if not place:
         return Response({"error": "장소 정보가 없습니다."}, status=status.HTTP_400_BAD_REQUEST)

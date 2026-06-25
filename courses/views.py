@@ -13,8 +13,10 @@ from dotenv import load_dotenv
 # OpenAI 라이브러리 추가
 # from openai import OpenAI 
 
-from .models import Course, CourseDetail, Review
+from .models import Course, CourseDetail, Review, CourseView
 from .serializers import CourseSerializer, ReviewSerializer
+from .embeddings import queue_course_embedding
+from .recommend import recommend_courses
 from places.models import Place, Theme, Heart
 from places.serializers import PlaceSerializer
 from groups.models import Group
@@ -132,6 +134,32 @@ def get_created_courses(request):
     return Response(serializer.data)
 
 
+@api_view(['GET'])
+def recommended_courses(request):
+    """'나를 위한 추천 코스' — 사용자 취향 벡터 기반 추천(신호 없으면 인기 코스로 폴백)."""
+    user = get_current_user(request)
+    try:
+        limit = int(request.GET.get('limit', '6'))
+    except (TypeError, ValueError):
+        limit = 6
+    limit = max(1, min(limit, 20))
+    return Response(recommend_courses(user, limit=limit))
+
+
+@api_view(['POST'])
+def track_course_view(request, course_id):
+    """코스 상세를 '구경'했음을 기록한다(추천 신호). 비로그인은 조용히 무시."""
+    user = get_current_user(request)
+    if not user:
+        return Response({"ok": False})
+    try:
+        course = Course.objects.get(id=course_id)
+    except Course.DoesNotExist:
+        return Response({"error": "코스를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+    CourseView.objects.update_or_create(user=user, course=course)
+    return Response({"ok": True})
+
+
 @api_view(['POST'])
 def toggle_course_like(request, course_id):
     user = get_current_user(request)
@@ -181,6 +209,7 @@ def clone_course_for_user(source_course, user):
             travel_time_from_prev=travel_time
         )
         prev_place = detail.place
+    queue_course_embedding(new_course.id)
     return new_course
 
 
@@ -228,6 +257,8 @@ def update_course(request, course_id):
     if 'is_public' in request.data:
         course.is_public = _as_bool(request.data.get('is_public'))
     course.save()
+    # 장소 구성/제목이 바뀌었으니 임베딩을 다시 생성한다.
+    queue_course_embedding(course.id)
     # Refresh course details serializer
     serializer = CourseSerializer(course, context={'user': user})
     return Response({
@@ -629,6 +660,7 @@ def create_draft_course(request):
     seed_places = request.data.get('places') or []
     if isinstance(seed_places, list) and seed_places:
         _rebuild_course_details(course, seed_places)
+        queue_course_embedding(course.id)
 
     return Response({"course_id": course.id}, status=status.HTTP_201_CREATED)
 
@@ -1079,6 +1111,8 @@ def generate_course_personalized(request):
             "description": reasons.get(place.id, '')
         })
         prev_place = place
+
+    queue_course_embedding(course.id)
 
     return Response({
         "course_id": course.id,

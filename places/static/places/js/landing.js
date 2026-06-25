@@ -77,6 +77,7 @@ createApp({
             ],
             aiLoadingIndex: 0,
             popularCourses: [],
+            recommendedCourses: [],
             needsNickname: false,
             showNicknameModal: false,
             nicknameSetup: '',
@@ -211,6 +212,7 @@ createApp({
                         this.fetchGroups();
                         this.fetchFriends();
                         this.fetchInvitations();
+                        this.fetchRecommendedCourses();
                     } else {
                         this.groupsList = [];
                         this.friendsList = [];
@@ -389,6 +391,11 @@ createApp({
                 })
                 .catch(err => console.error("Error fetching groups:", err));
         },
+        // 그룹 유형별 아이콘: 연인=커플(하트), 친구=사람들, 가족=가족
+        groupIcon(type) {
+            const icons = { couple: '💑', friends: '👥', family: '👨‍👩‍👧‍👦' };
+            return icons[type] || '👥';
+        },
         fetchPopularCourses() {
             fetch('/api/courses/popular/?limit=5')
                 .then(res => res.json())
@@ -396,6 +403,14 @@ createApp({
                     this.popularCourses = data;
                 })
                 .catch(err => console.error("Error fetching popular courses:", err));
+        },
+        fetchRecommendedCourses() {
+            fetch('/api/courses/recommended/?limit=6')
+                .then(res => res.json())
+                .then(data => {
+                    this.recommendedCourses = Array.isArray(data) ? data : [];
+                })
+                .catch(err => console.error("Error fetching recommended courses:", err));
         },
         toggleCourseLike(course) {
             if (!this.authenticated) {

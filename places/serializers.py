@@ -7,7 +7,8 @@ class PlaceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Place
-        fields = '__all__'
+        # embedding(벡터)은 응답에 내보내지 않는다(용량·DRF 직렬화 이슈 방지)
+        exclude = ['embedding']
 
 
 class ThemeSerializer(serializers.ModelSerializer):

@@ -123,6 +123,24 @@ def set_nickname(request):
 
 
 @api_view(['POST'])
+def set_status(request):
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    status_message = (request.data.get('status') or '').strip()
+    if len(status_message) > 100:
+        return Response({"error": "상태 메시지는 100자 이하로 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user.status = status_message
+    user.save(update_fields=['status'])
+    return Response({
+        "message": "상태 메시지가 변경되었습니다.",
+        "user": serialize_user(user),
+    })
+
+
+@api_view(['POST'])
 def set_profile_image(request):
     user = get_current_user(request)
     if not user:

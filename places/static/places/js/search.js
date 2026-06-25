@@ -9,6 +9,8 @@ const MEAL_OPTIONS = [
 const PEOPLE_TYPES = ['연인', '친구', '가족', '직장 동료', '혼자', '모임/단체'];
 // 그룹 type → 동행(people_type) 매핑
 const GROUP_TYPE_PEOPLE = { couple: '연인', friends: '친구', family: '가족' };
+// 그룹 유형별 아이콘: 연인=커플(하트), 친구=사람들, 가족=가족
+const GROUP_TYPE_ICON = { couple: '💑', friends: '👥', family: '👨‍👩‍👧‍👦' };
 
 // Helper functions (API calls)
 async function fetchCurrentUser() {
@@ -300,6 +302,9 @@ createApp({
         this.stopGroupPolling();
     },
     methods: {
+        groupIcon(type) {
+            return GROUP_TYPE_ICON[type] || '👥';
+        },
         getCsrfToken() {
             if (this.csrfToken) return this.csrfToken;
             const match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);

@@ -129,7 +129,8 @@ createApp({
         
         this.fetchCurrentUser();
         this.fetchCourse();
-        
+        this.trackCourseView();
+
         this.loadKakaoMap();
         
         window.addEventListener('resize', this.handleResize);
@@ -780,6 +781,14 @@ createApp({
                 alert(err.message || "좋아요 처리에 실패했습니다.");
                 console.error(err);
             });
+        },
+        trackCourseView() {
+            // 코스 상세 진입을 '구경 기록'으로 남긴다(추천 신호). 비로그인은 서버에서 무시됨.
+            if (!this.courseId) return;
+            fetch(`/api/courses/${this.courseId}/track-view/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': this.getCsrfToken() }
+            }).catch(() => {});
         },
         getCsrfToken() {
             if (this.csrfToken) return this.csrfToken;

@@ -329,6 +329,27 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>28. 평점 스크래핑 속도 개선 + 그룹 유형별 아이콘</h2>
+        <ul>
+            <li><code>places/user_func.py</code>: 평점 조회마다 헤드리스 크롬을 새로 띄우던 방식을 <strong>스레드별 드라이버 재사용</strong>으로 변경했다. 크롬 콜드스타트 비용이 사라지고, <code>page_load_strategy='eager'</code> + 이미지 로드 차단으로 페이지 로드를 단축해 <strong>평점이 있는 장소 기준 호출당 약 3.7초 → 0.6~1.5초</strong>로 줄었다. 평점 없는 장소의 대기 한도도 7초 → 4초로 낮췄고, 드라이버 세션이 끊기면 1회 재생성해 재시도하며, 일정 횟수마다 드라이버를 재생성하고 종료 시 <code>atexit</code>으로 일괄 정리한다.</li>
+            <li><code>places/views.py</code>: 백그라운드 평점 워커(<code>ThreadPoolExecutor</code>)를 2 → 3으로 늘렸다(워커마다 드라이버를 재사용하므로 동시 브라우저 수 = 워커 수).</li>
+            <li>그룹 목록에서 모두 같던 아이콘(👥)을 그룹 유형별로 표시하도록 <code>groupIcon(type)</code>을 추가했다 — 연인 💑 · 친구 👥 · 가족 👨‍👩‍👧‍👦. 탐색 진입 모달(<code>places/templates/places/landing.html</code>, <code>places/static/places/js/landing.js</code>)뿐 아니라 <strong>탐색 페이지(<code>places/templates/places/search.html</code>, <code>places/static/places/js/search.js</code>)의 활성 그룹 표시·모드 전환 목록·코스 만들기 모달</strong>에도 동일하게 적용했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>29. '나를 위한 추천 코스' — 콘텐츠 기반 추천 (pgvector 임베딩)</h2>
+        <ul>
+            <li><strong>벡터 저장(pgvector)</strong>: Supabase에 <code>vector</code> 확장을 활성화하고 <code>places.Place</code>·<code>courses.Course</code>에 1536차원 <code>embedding</code> 컬럼과 HNSW 코사인 인덱스를 추가했다(마이그레이션 <code>places/0004</code>·<code>courses/0004</code>). 응답 비대화·DRF 직렬화 이슈를 막기 위해 두 직렬화기에서 <code>embedding</code>을 제외했다.</li>
+            <li><strong>임베딩 파이프라인</strong>(<code>courses/embeddings.py</code>): 기존 GMS 프록시의 <code>/v1/embeddings</code>(<code>text-embedding-3-small</code>)로 코스(제목·설명·테마·장소 흐름)와 장소(이름·카테고리·지역)를 임베딩한다. 평점 스크래퍼와 동일한 <code>ThreadPoolExecutor</code> + <code>close_old_connections()</code> 패턴으로 코스/장소 생성·수정 시 백그라운드 생성, 실패 시 <code>None</code>으로 우아하게 폴백한다.</li>
+            <li><strong>추천 알고리즘</strong>(<code>courses/recommend.py</code>): 좋아요한 장소 + 생성/저장/조회한 코스 임베딩의 가중 평균으로 사용자 취향 벡터를 만들고, pgvector 코사인 거리로 공개 코스를 정렬한 뒤 '좋아요한 장소 겹침' 가점으로 재랭킹한다. 내가 만들거나 저장한 코스는 제외하며, 신호가 없으면(콜드스타트) 인기 코스로 폴백한다.</li>
+            <li><strong>조회 기록("구경한 코스")</strong>: <code>CourseView</code> 모델과 <code>POST /api/courses/&lt;id&gt;/track-view/</code>를 추가하고, 코스 상세 진입 시 기록하도록 했다(<code>course.js</code>).</li>
+            <li><strong>노출</strong>: <code>GET /api/courses/recommended/</code> 엔드포인트와, 랜딩 페이지에 인기 코스와 동일한 카드 UI의 '나를 위한 추천 코스' 섹션(로그인 + 추천 결과가 있을 때만 노출)을 추가했다(<code>landing.html</code>·<code>landing.js</code>).</li>
+            <li><strong>백필</strong>: <code>embed_places</code>·<code>embed_courses</code> 관리 커맨드를 추가해 기존 데이터를 임베딩했다(장소 605개·코스 7개 적용). <code>requirements.txt</code>에 <code>pgvector</code>·<code>numpy</code> 추가.</li>
+        </ul>
+    </div>
+
     <div class="backlog">
         <h1>추후 개발 할 일 (Backlog)</h1>
         <p>당장 구현하지는 않지만, 이후 개선을 위해 기록해 두는 항목들입니다.</p>
@@ -507,6 +528,16 @@
             <li><code>groups/views.py</code>, <code>groups/urls.py</code>: 그룹장이 그룹을 삭제할 수 있는 DELETE API를 추가하고, 활성 그룹 삭제 시 세션을 혼자 탐색 상태로 정리하도록 처리했다.</li>
             <li><code>places/templates/places/landing.html</code>, <code>places/static/places/js/landing.js</code>, <code>places/static/places/css/landing.css</code>: 그룹 관리 모달의 그룹장 카드에 삭제 버튼을 표시하고 삭제 확인/진행 상태/목록 갱신을 연결했다.</li>
             <li><code>groups/tests.py</code>: 그룹장 삭제 성공과 일반 멤버 삭제 차단 테스트를 추가했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>37. 홈페이지 프로필 사진 표시 + 마이페이지 상태 메시지 변경</h2>
+        <ul>
+            <li><code>places/templates/places/landing.html</code>, <code>places/templates/places/search.html</code>, <code>courses/templates/courses/course.html</code>, <code>courses/templates/courses/popular_courses.html</code>: 헤더 마이페이지 배지의 아바타가 항상 👤 이모지로만 표시되던 문제를 수정했다. 로그인 사용자의 <code>profile_image_url</code>이 있으면 해당 프로필 사진을, 없으면 기존 이모지를 보여주도록 했다.</li>
+            <li><code>static/css/common.css</code>: <code>.user-avatar-mini</code> 안의 이미지가 원형 아바타에 꽉 차도록 <code>object-fit: cover</code>와 <code>overflow: hidden</code> 스타일을 추가했다.</li>
+            <li><code>accounts/views.py</code>, <code>accounts/urls.py</code>: 상태 메시지를 변경하는 <code>POST /api/users/status/</code> API를 추가했다(최대 100자 검증, 직렬화 응답으로 즉시 갱신). 기존 닉네임 변경 API 패턴을 그대로 따랐다.</li>
+            <li><code>accounts/templates/accounts/mypage.html</code>, <code>accounts/static/accounts/js/mypage.js</code>: 본인 마이페이지 프로필 카드에 '상태 메시지 변경' 버튼과 입력/저장/취소 UI를 추가하고, 저장 후 프로필 표시와 현재 사용자 정보를 즉시 갱신하도록 연결했다.</li>
         </ul>
     </div>
 

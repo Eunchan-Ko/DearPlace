@@ -13,6 +13,7 @@ urlpatterns = [
     path('api/users/check-username/', views.check_username, name='check_username'),
     path('api/users/check-nickname/', views.check_nickname, name='check_nickname'),
     path('api/users/nickname/', views.set_nickname, name='set_nickname'),
+    path('api/users/status/', views.set_status, name='set_status'),
     path('api/users/profile-image/', views.set_profile_image, name='set_profile_image'),
     path('api/users/social-login/<str:provider>/', views.social_login_view, name='social_login'),
     # 마이페이지 & 친구 API

@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from pgvector.django import VectorField, HnswIndex
 
 class Place(models.Model):
     name = models.CharField(max_length=100)
@@ -14,6 +15,20 @@ class Place(models.Model):
     kakao_place_url = models.URLField(blank=True) # Added for ERD compatibility
     # null = 아직 평점을 가져오지 않은 상태 (실제 0.0점과 구분하기 위함)
     rating_avg = models.FloatField(null=True, blank=True, default=None)
+
+    # 추천용 임베딩 벡터(text-embedding-3-small, 1536차원). null=아직 미생성
+    embedding = VectorField(dimensions=1536, null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            HnswIndex(
+                name='place_embedding_hnsw',
+                fields=['embedding'],
+                m=16,
+                ef_construction=64,
+                opclasses=['vector_cosine_ops'],
+            ),
+        ]
 
     # Property mappings for latitude/longitude
     @property

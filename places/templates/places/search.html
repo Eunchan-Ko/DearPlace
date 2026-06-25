@@ -39,7 +39,10 @@
             <!-- Login/logout controls -->
             <div class="user-switch-bar">
                 <a class="user-badge-mini mypage-link" v-if="authenticated && user" :href="'/' + user.username" title="마이페이지" aria-label="마이페이지로 이동">
-                    <span class="user-avatar-mini">👤</span>
+                    <span class="user-avatar-mini">
+                        <img v-if="user.profile_image_url" :src="user.profile_image_url" alt="프로필 사진">
+                        <span v-else>👤</span>
+                    </span>
                     <span class="mypage-copy">
                         <span class="mypage-label">마이페이지</span>
                         <span class="mypage-username">[[ user.display_name || user.nickname || user.username ]]</span>
@@ -54,7 +57,7 @@
                     <span class="notification-count">[[ invitationCount ]]</span>
                 </a>
                 <span class="header-tag" v-if="authenticated" style="margin-left: 0.75rem;" :title="isGroupMode ? '그룹이 찜한 곳을 함께 봅니다' : '내 찜은 그룹과 공유되지 않습니다'">
-                    [[ isGroupMode ? '👥 ' + activeGroup.name : '🧭 혼자 탐색 중' ]]
+                    [[ isGroupMode ? groupIcon(activeGroup.type) + ' ' + activeGroup.name : '🧭 혼자 탐색 중' ]]
                 </span>
                 <button class="btn-mini btn-secondary mode-switch-trigger" v-if="authenticated" @click="toggleModeChooser" title="탐색 모드 변경">모드 변경</button>
                 <div class="mode-switch-popover" v-if="showModeChooser">
@@ -66,7 +69,7 @@
                         </span>
                     </button>
                     <button class="mode-switch-option" v-for="g in groupsList" :key="g.id" @click="switchSearchGroup(g.id)">
-                        <span class="mode-switch-icon">👥</span>
+                        <span class="mode-switch-icon">[[ groupIcon(g.type) ]]</span>
                         <span>
                             <strong>[[ g.name ]]</strong>
                             <small>그룹 찜을 함께 봐요.</small>
@@ -300,7 +303,7 @@
                         <!-- Step 0: AI vs 직접 선택 -->
                         <div v-if="builderStep === 'choose'" class="survey-step">
                             <h3 class="modal-title">어떻게 코스를 만들까요?</h3>
-                            <p class="modal-desc">[[ isGroupMode ? '👥 ' + activeGroup.name + ' 그룹으로 함께 만드는 코스예요.' : '🧭 혼자 즐기는 코스를 만들어요.' ]]</p>
+                            <p class="modal-desc">[[ isGroupMode ? groupIcon(activeGroup.type) + ' ' + activeGroup.name + ' 그룹으로 함께 만드는 코스예요.' : '🧭 혼자 즐기는 코스를 만들어요.' ]]</p>
                             <div class="builder-choice-grid">
                                 <button class="builder-choice-card" @click="chooseAiPath">
                                     <span class="builder-choice-emoji">✨</span>

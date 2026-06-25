@@ -35,7 +35,10 @@ createApp({
             nicknameMessage: '',
             checkingNickname: false,
             nicknameSaving: false,
-            profileImageSaving: false
+            profileImageSaving: false,
+            statusEditMode: false,
+            statusDraft: '',
+            statusSaving: false
         };
     },
     computed: {
@@ -217,6 +220,30 @@ createApp({
                 this.nicknameMessage = e.message;
             } finally {
                 this.nicknameSaving = false;
+            }
+        },
+        startStatusEdit() {
+            this.statusDraft = this.profile.status || '';
+            this.statusEditMode = true;
+        },
+        cancelStatusEdit() {
+            this.statusEditMode = false;
+            this.statusDraft = '';
+        },
+        async saveStatus() {
+            if (this.statusSaving) return;
+            this.statusSaving = true;
+            try {
+                const data = await this.postJson('/api/users/status/', { status: this.statusDraft.trim() });
+                this.profile = data.user;
+                this.currentUser = data.user;
+                this.statusEditMode = false;
+                this.statusDraft = '';
+                this.showToast(data.message || '상태 메시지가 변경되었습니다.');
+            } catch (e) {
+                this.showToast(e.message);
+            } finally {
+                this.statusSaving = false;
             }
         },
         async uploadProfileImage(event) {

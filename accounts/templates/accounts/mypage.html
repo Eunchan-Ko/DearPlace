@@ -87,13 +87,14 @@
                     <span v-if="sharesGroup">👥 같은 그룹 구성원</span>
                 </div>
                 <div class="nickname-edit-panel" v-if="isOwner">
-                    <div v-if="!nicknameEditMode" class="profile-edit-actions">
+                    <div v-if="!nicknameEditMode && !statusEditMode" class="profile-edit-actions">
                         <button class="btn-mini btn-secondary" @click="$refs.profileImageInput.click()" :disabled="profileImageSaving">
                             [[ profileImageSaving ? '업로드 중...' : '사진 변경' ]]
                         </button>
                         <button class="btn-mini btn-secondary" @click="startNicknameEdit">닉네임 변경</button>
+                        <button class="btn-mini btn-secondary" @click="startStatusEdit">상태 메시지 변경</button>
                     </div>
-                    <div v-else>
+                    <div v-if="nicknameEditMode">
                         <div class="nickname-edit-row">
                             <input type="text" v-model="nicknameDraft" placeholder="새 닉네임을 입력하세요" @keyup.enter="nicknameChecked ? saveNickname() : checkNicknameAvailability()">
                             <button class="btn-mini btn-secondary" @click="checkNicknameAvailability" :disabled="checkingNickname || nicknameSaving || !nicknameDraft.trim()">[[ checkingNickname ? '확인 중...' : '중복확인' ]]</button>
@@ -101,6 +102,13 @@
                             <button class="btn-mini btn-secondary" @click="cancelNicknameEdit" :disabled="nicknameSaving || checkingNickname">취소</button>
                         </div>
                         <div v-if="nicknameMessage" class="nickname-edit-message" :class="nicknameChecked ? 'success' : 'error'">[[ nicknameMessage ]]</div>
+                    </div>
+                    <div v-if="statusEditMode">
+                        <div class="nickname-edit-row">
+                            <input type="text" v-model="statusDraft" maxlength="100" placeholder="상태 메시지를 입력하세요 (최대 100자)" @keyup.enter="saveStatus">
+                            <button class="btn-mini btn-primary" @click="saveStatus" :disabled="statusSaving">[[ statusSaving ? '저장 중...' : '저장' ]]</button>
+                            <button class="btn-mini btn-secondary" @click="cancelStatusEdit" :disabled="statusSaving">취소</button>
+                        </div>
                     </div>
                 </div>
             </div>

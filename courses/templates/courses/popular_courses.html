@@ -35,7 +35,10 @@
             </a>
             <div class="user-switch-bar">
                 <a class="user-badge-mini mypage-link" v-if="authenticated && user" :href="'/' + user.username" title="마이페이지" aria-label="마이페이지로 이동">
-                    <span class="user-avatar-mini">👤</span>
+                    <span class="user-avatar-mini">
+                        <img v-if="user.profile_image_url" :src="user.profile_image_url" alt="프로필 사진">
+                        <span v-else>👤</span>
+                    </span>
                     <span class="mypage-copy">
                         <span class="mypage-label">마이페이지</span>
                         <span class="mypage-username">[[ user.display_name || user.nickname || user.username ]]</span>

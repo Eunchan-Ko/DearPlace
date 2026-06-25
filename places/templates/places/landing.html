@@ -39,7 +39,10 @@
             <!-- Login/logout controls -->
             <div class="user-switch-bar">
                 <a class="user-badge-mini mypage-link" v-if="authenticated && user" :href="'/' + user.username" title="마이페이지" aria-label="마이페이지로 이동">
-                    <span class="user-avatar-mini">👤</span>
+                    <span class="user-avatar-mini">
+                        <img v-if="user.profile_image_url" :src="user.profile_image_url" alt="프로필 사진">
+                        <span v-else>👤</span>
+                    </span>
                     <span class="mypage-copy">
                         <span class="mypage-label">마이페이지</span>
                         <span class="mypage-username">[[ user.display_name || user.nickname || user.username ]]</span>
@@ -121,6 +124,53 @@
                 </div>
             </div>
         </div>
+
+        <!-- 나를 위한 추천 코스 (취향 벡터 기반, 로그인 + 추천 결과가 있을 때만 노출) -->
+        <section class="popular-strip-section" v-if="authenticated && recommendedCourses.length">
+            <div class="popular-strip-header">
+                <div>
+                    <span class="header-tag">For You</span>
+                    <h2>나를 위한 추천 코스</h2>
+                    <p>내가 좋아요한 장소와 만들고 둘러본 코스를 바탕으로 취향에 맞는 코스를 골라봤어요.</p>
+                </div>
+            </div>
+            <div class="popular-strip">
+                <article class="popular-course-card wide" v-for="c in recommendedCourses" :key="'rec-' + c.id" @click="viewCourse(c.id)">
+                    <div class="mini-map-preview">
+                        <span class="mini-map-region">[[ getCourseRegion(c) ]]</span>
+                        <svg class="mini-map-route" viewBox="0 0 100 100" preserveAspectRatio="none">
+                            <polyline :points="getMiniMapPolyline(c)" />
+                        </svg>
+                        <span class="mini-map-dot"
+                              v-for="(point, idx) in getMiniMapPoints(c)"
+                              :key="idx"
+                              :style="{ left: point.x + '%', top: point.y + '%' }">
+                            [[ idx + 1 ]]
+                        </span>
+                    </div>
+                    <div class="popular-title">[[ c.llm_title ]]</div>
+                    <p class="popular-desc">[[ c.llm_description ]]</p>
+                    <div class="popular-meta">
+                        <span>[[ c.details ? c.details.length : 0 ]]곳</span>
+                        <span>[[ c.creator_display_name || c.creator_username || 'DearPlace' ]]</span>
+                        <button type="button"
+                                class="popular-like-btn"
+                                :class="{ active: c.is_liked }"
+                                @click.stop="toggleCourseLike(c)"
+                                :title="c.is_liked ? '좋아요 취소' : '좋아요'">
+                            <span class="like-thumb" aria-hidden="true">
+                                <svg viewBox="0 0 24 24">
+                                    <path class="thumb-fill" d="M9 20.5h8.05c1.15 0 2.14-.8 2.38-1.92l1.1-5.15A2.05 2.05 0 0 0 18.52 11H15.2l.46-2.7c.2-1.2-.2-2.42-1.08-3.26L13.8 4.3a.9.9 0 0 0-1.45.28L9.6 11H8.4v8.6c.2.58.22.9.6.9Z"/>
+                                    <path d="M8.4 20.5h8.65c1.15 0 2.14-.8 2.38-1.92l1.1-5.15A2.05 2.05 0 0 0 18.52 11H15.2l.46-2.7c.2-1.2-.2-2.42-1.08-3.26L13.8 4.3a.9.9 0 0 0-1.45.28L9.6 11H8.4"/>
+                                    <path d="M3.5 10.6h4.9v9.9H3.5z"/>
+                                </svg>
+                            </span>
+                            <strong>[[ c.like_count || 0 ]]</strong>
+                        </button>
+                    </div>
+                </article>
+            </div>
+        </section>
 
         <section class="popular-strip-section">
             <div class="popular-strip-header">
@@ -638,7 +688,7 @@
                     <button v-for="g in groupsList" :key="g.id" class="btn btn-secondary"
                             style="width:100%; justify-content:flex-start; text-align:left; padding:0.8rem 1rem;"
                             @click="enterWithGroup(g.id)">
-                        <span style="font-size:1.2rem; margin-right:0.6rem;">👥</span>
+                        <span style="font-size:1.2rem; margin-right:0.6rem;">[[ groupIcon(g.type) ]]</span>
                         <span>
                             <strong style="display:block;">[[ g.name ]]</strong>
                             <span style="font-size:0.8rem; color:var(--text-secondary);">그룹이 찜한 곳을 함께 보고 추가해요.</span>
