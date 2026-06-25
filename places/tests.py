@@ -171,7 +171,8 @@ class DearPlaceTests(TestCase):
             group=self.group,
             theme=self.theme_default,
             llm_title='성수 러블리 데이트',
-            llm_description='설명'
+            llm_description='설명',
+            is_public=True
         )
 
         self.client.login(username='user_a', password='password123')

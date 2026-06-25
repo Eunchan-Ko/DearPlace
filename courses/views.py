@@ -1109,6 +1109,9 @@ def create_course_review(request):
         course = Course.objects.get(id=course_id)
     except Course.DoesNotExist:
         return Response({"error": "존재하지 않는 코스입니다."}, status=status.HTTP_404_NOT_FOUND)
+
+    if not course.is_public:
+        return Response({"error": "공개된 인기 코스에만 후기를 남길 수 있습니다."}, status=status.HTTP_403_FORBIDDEN)
         
     review = Review.objects.create(
         course=course,

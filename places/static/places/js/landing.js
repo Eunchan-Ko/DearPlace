@@ -56,7 +56,7 @@ createApp({
             meetingTime: '',
             showTimeMenu: false,
             pickPeriod: 'PM',
-            pickHour12: 6,
+            pickHour12: 1,
             pickMinute: 0,
             selectedMeals: [],
             selectedCategories: [],
@@ -86,6 +86,8 @@ createApp({
             showEnterModal: false,
             showGroupModal: false,
             showNewGroupModal: false,
+            showFriendAddModal: false,
+            friendAddReturnModal: 'group',
             newGroupName: '',
             newGroupType: 'couple',
             friendsList: [],
@@ -93,6 +95,12 @@ createApp({
             groupInvitations: [],
             inviteOpenGroupId: null,
             existingInviteSelected: [],
+            friendSearchQuery: '',
+            friendSearchResults: [],
+            friendSearchPerformed: false,
+            friendSearchLoading: false,
+            friendAddMessage: '',
+            friendAddingUsername: '',
             popularDrag: {
                 active: false,
                 moved: false,
@@ -441,6 +449,78 @@ createApp({
                 .then(data => { this.friendsList = data.friends || []; })
                 .catch(err => console.error("Error fetching friends:", err));
         },
+        openFriendAddModal() {
+            this.friendSearchQuery = '';
+            this.friendSearchResults = [];
+            this.friendSearchPerformed = false;
+            this.friendAddMessage = '';
+            this.friendAddReturnModal = this.showNewGroupModal ? 'newGroup' : 'group';
+            this.showGroupModal = false;
+            this.showNewGroupModal = false;
+            this.showFriendAddModal = true;
+        },
+        closeFriendAddModal() {
+            this.showFriendAddModal = false;
+            this.fetchFriends();
+            if (this.friendAddReturnModal === 'newGroup') {
+                this.showNewGroupModal = true;
+            } else {
+                this.showGroupModal = true;
+            }
+        },
+        searchFriendsForAdd() {
+            const query = this.friendSearchQuery.trim();
+            if (!query) return;
+            this.friendSearchLoading = true;
+            this.friendAddMessage = '';
+            fetch(`/api/users/search/?q=${encodeURIComponent(query)}`)
+                .then(res => {
+                    if (!res.ok) throw new Error('친구 검색에 실패했습니다.');
+                    return res.json();
+                })
+                .then(data => {
+                    this.friendSearchResults = data;
+                    this.friendSearchPerformed = true;
+                })
+                .catch(err => {
+                    this.friendAddMessage = err.message;
+                    this.friendSearchResults = [];
+                    this.friendSearchPerformed = true;
+                })
+                .finally(() => {
+                    this.friendSearchLoading = false;
+                });
+        },
+        addFriendFromSearch(result) {
+            if (!result || result.is_friend) return;
+            const nickname = result.user.nickname || result.user.display_name || result.user.username;
+            this.friendAddingUsername = result.user.username;
+            this.friendAddMessage = '';
+            fetch('/api/friends/add/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken()
+                },
+                body: JSON.stringify({ nickname })
+            })
+            .then(res => res.json().then(data => {
+                if (!res.ok) throw new Error(data.error || '친구 추가에 실패했습니다.');
+                return data;
+            }))
+            .then(data => {
+                result.is_friend = true;
+                result.relationship = { state: 'friend' };
+                this.friendAddMessage = data.message || '친구로 추가했습니다.';
+                this.fetchFriends();
+            })
+            .catch(err => {
+                this.friendAddMessage = err.message;
+            })
+            .finally(() => {
+                this.friendAddingUsername = '';
+            });
+        },
         fetchInvitations() {
             fetch('/api/groups/invitations/')
                 .then(res => res.ok ? res.json() : { invitations: [] })
@@ -635,19 +715,22 @@ createApp({
                     this.pickMinute = M;
                 } else {
                     this.pickPeriod = 'PM';
-                    this.pickHour12 = 6;
+                    this.pickHour12 = 1;
                     this.pickMinute = 0;
                 }
                 // 선택된 시·분 셀이 보이도록 컬럼 스크롤
-                this.$nextTick(() => {
-                    const menu = this.$refs.timeMenu;
-                    if (!menu) return;
-                    menu.querySelectorAll('.time-cell.active').forEach(cell => {
-                        const scroll = cell.parentElement;
-                        scroll.scrollTop = cell.offsetTop - scroll.clientHeight / 2 + cell.clientHeight / 2;
-                    });
-                });
+                this.scrollActiveTimeCells();
             }
+        },
+        scrollActiveTimeCells() {
+            this.$nextTick(() => {
+                const menu = this.$refs.timeMenu;
+                if (!menu) return;
+                menu.querySelectorAll('.time-cell.active').forEach(cell => {
+                    const scroll = cell.parentElement;
+                    scroll.scrollTop = cell.offsetTop - scroll.clientHeight / 2 + cell.clientHeight / 2;
+                });
+            });
         },
         commitMeetingTime() {
             // 작업용(오전/오후·시·분) 선택을 "HH:MM" 24시간 포맷으로 확정
@@ -657,7 +740,9 @@ createApp({
         },
         setPeriod(p) {
             this.pickPeriod = p;
+            if (p === 'PM') this.pickHour12 = 1;
             this.commitMeetingTime();
+            this.scrollActiveTimeCells();
         },
         setHour(h) {
             this.pickHour12 = h;
@@ -713,7 +798,7 @@ createApp({
                     theme_cafes: this.isThemeCafeSelected ? this.selectedThemeCafes : [],
                     people_type: this.peopleType,
                     group_id: this.activeGroupId,
-                    is_public: this.isPublicCourse
+                    is_public: false
                 })
             })
             .then(res => {

@@ -64,8 +64,11 @@
         <div class="card landing-card fade-in" style="max-width: 900px; padding: 2rem;">
             <div class="text-center">
                 <span class="header-tag">AI 코스 메이커</span>
-                <h1 style="margin-top: 1rem;">소중한 날을 완성하는 단 하나의 코스</h1>
-                <p class="subtitle" style="margin-bottom: 1.5rem;">원하시는 방식을 선택하여 나만의 코스를 손쉽게 계획해 보세요.</p>
+                <h1 class="landing-hero-title">오늘 뭐하고 놀지?</h1>
+                <p class="subtitle" style="margin-bottom: 1.5rem;">
+                    <span class="subtitle-emphasis">검색은 줄이고, 선택은 쉽게!</span><br>
+                    DearPlace가 [[ user ? (user.display_name || user.nickname || user.username) : '회원' ]]님의 취향을 바탕으로 하루 일정을 추천해드려요.
+                </p>
             </div>
 
             <!-- Group Info Info bar -->
@@ -87,8 +90,8 @@
                             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                         </svg>
                     </div>
-                    <h3 class="block-title">AI 맞춤 코스 생성</h3>
-                    <p class="block-desc">가고 싶은 지역과 코스 테마를 알려주시면 AI가 최적의 방문 동선과 일정을 설계해 드립니다.</p>
+                    <h3 class="block-title">AI가 코스 짜주기</h3>
+                    <p class="block-desc">지역과 약속 시간만 알려주시면 AI가 하루 동선을 짜드려요.</p>
                     <span class="block-action-label">시작하기 &rarr;</span>
                 </div>
 
@@ -100,8 +103,8 @@
                             <circle cx="12" cy="10" r="3"/>
                         </svg>
                     </div>
-                    <h3 class="block-title">지도 장소 탐색 및 찜</h3>
-                    <p class="block-desc">전체 지도 위에서 맛집과 명소를 직접 찾아보고, 찜한 목록을 토대로 개인화 서비스를 즐겨보세요.</p>
+                    <h3 class="block-title">지도 보면서 직접 장소 고르기</h3>
+                    <p class="block-desc">지도를 보며 가고싶은 장소를 찜하고 그룹과 공유해요.</p>
                     <span class="block-action-label">탐색하기 &rarr;</span>
                 </div>
 
@@ -123,7 +126,7 @@
             <div class="popular-strip-header">
                 <div>
                     <span class="header-tag">Public Courses</span>
-                    <h2>인기 코스 탐색</h2>
+                    <h2>공개된 추천 인기 코스</h2>
                     <p>다른 사용자가 공개한 코스를 둘러보고, 마음에 드는 코스는 내 코스로 저장해 수정할 수 있어요.</p>
                 </div>
                 <a class="popular-more-link" href="/popular-courses/">더보기</a>
@@ -317,13 +320,6 @@
                             <span>[[ pt ]]</span>
                         </div>
                     </div>
-                    <label class="landing-public-toggle">
-                        <input type="checkbox" v-model="isPublicCourse">
-                        <span>
-                            <strong>인기 코스에 공개</strong>
-                            <small>체크하지 않으면 마이페이지의 내가 직접 만든 코스에서만 볼 수 있어요.</small>
-                        </span>
-                    </label>
                 </div>
 
                 <!-- 네비게이션 -->
@@ -350,7 +346,7 @@
                 <h3 class="modal-title">코스 생성 완료</h3>
                 <p class="modal-desc">
                     <strong>[[ generatedCourseTitle ]]</strong><br>
-                    [[ isPublicCourse ? '인기 코스에 공개되었어요.' : '비공개로 저장되어 마이페이지에서만 확인할 수 있어요.' ]]
+                    비공개로 저장되어 마이페이지에서만 확인할 수 있어요.
                 </p>
                 <div class="modal-actions">
                     <button class="btn btn-secondary" @click="showCourseCompleteModal = false">닫기</button>
@@ -524,7 +520,10 @@
         <!-- 그룹 관리 메인 모달: 기존 그룹 목록 + 초대 + 새 그룹 만들기 버튼 -->
         <div class="modal-overlay" v-if="showGroupModal" @click.self="showGroupModal = false">
             <div class="modal-content fade-in">
-                <h3 class="modal-title">플래닝 그룹 관리</h3>
+                <div class="modal-title-row">
+                    <h3 class="modal-title">플래닝 그룹 관리</h3>
+                    <button class="btn-mini btn-secondary" @click="openFriendAddModal">+ 친구 추가</button>
+                </div>
                 <p class="modal-desc">참여 중인 그룹을 선택하거나 친구를 초대하세요.</p>
 
                 <!-- 받은 그룹 초대 -->
@@ -576,6 +575,45 @@
             </div>
         </div>
 
+        <!-- 친구 추가 모달 -->
+        <div class="modal-overlay" v-if="showFriendAddModal" @click.self="closeFriendAddModal">
+            <div class="modal-content fade-in" style="max-width: 460px;">
+                <h3 class="modal-title">친구 추가</h3>
+                <p class="modal-desc">친구 닉네임을 검색해서 그룹에 초대할 친구를 먼저 추가하세요.</p>
+
+                <div class="input-group friend-search-box">
+                    <label>친구 닉네임</label>
+                    <div class="friend-search-row">
+                        <input type="text" v-model="friendSearchQuery" placeholder="닉네임을 입력하세요" @keyup.enter="searchFriendsForAdd">
+                        <button class="btn-mini btn-primary" @click="searchFriendsForAdd" :disabled="friendSearchLoading || !friendSearchQuery.trim()">검색</button>
+                    </div>
+                </div>
+
+                <p v-if="friendAddMessage" class="friend-add-message">[[ friendAddMessage ]]</p>
+
+                <div class="friend-search-results" v-if="friendSearchResults.length">
+                    <div class="friend-search-result" v-for="result in friendSearchResults" :key="result.user.id">
+                        <div class="friend-result-copy">
+                            <strong>[[ result.user.display_name || result.user.nickname || result.user.username ]]</strong>
+                            <span>@[[ result.user.username ]]</span>
+                        </div>
+                        <button class="btn-mini"
+                                :class="result.is_friend ? 'btn-secondary' : 'btn-primary'"
+                                :disabled="result.is_friend || friendAddingUsername === result.user.username"
+                                @click="addFriendFromSearch(result)">
+                            [[ result.is_friend ? '추가됨' : '친구 추가' ]]
+                        </button>
+                    </div>
+                </div>
+                <p v-else-if="friendSearchPerformed && !friendSearchLoading" class="friend-empty-text">검색 결과가 없습니다.</p>
+
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" @click="closeFriendAddModal">닫기</button>
+                    <button class="btn btn-primary" @click="closeFriendAddModal">완료</button>
+                </div>
+            </div>
+        </div>
+
         <!-- 탐색 진입 선택 모달: 그룹으로 가기 vs 혼자 가기 -->
         <div class="modal-overlay" v-if="showEnterModal" @click.self="showEnterModal = false">
             <div class="modal-content fade-in" style="max-width: 460px;">
@@ -616,7 +654,10 @@
         <!-- 새 그룹 만들기 모달 (별도) -->
         <div class="modal-overlay" v-if="showNewGroupModal" @click.self="showNewGroupModal = false">
             <div class="modal-content fade-in">
-                <h3 class="modal-title">새 그룹 만들기</h3>
+                <div class="modal-title-row">
+                    <h3 class="modal-title">새 그룹 만들기</h3>
+                    <button class="btn-mini btn-secondary" @click="openFriendAddModal">+ 친구 추가</button>
+                </div>
                 <p class="modal-desc">그룹을 만들고 함께할 친구를 초대하세요.</p>
 
                 <div class="input-group" style="margin-bottom: 0.75rem;">
@@ -644,8 +685,8 @@
                 </div>
 
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" @click="showNewGroupModal = false">취소</button>
-                    <button class="btn btn-primary" @click="createGroup" :disabled="!newGroupName">생성 및 적용</button>
+                    <button class="btn btn-secondary" @click="showNewGroupModal = false">닫기</button>
+                    <button class="btn btn-primary" @click="createGroup" :disabled="!newGroupName">새 그룹 만들기</button>
                 </div>
             </div>
         </div>

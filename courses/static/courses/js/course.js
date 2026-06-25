@@ -51,6 +51,12 @@ createApp({
     compilerOptions: {
         delimiters: ['[[', ']]']
     },
+    computed: {
+        showReviewSection() {
+            const params = new URLSearchParams(window.location.search);
+            return params.get('view') === '1' && Boolean(this.course && this.course.is_public);
+        }
+    },
     data() {
         return {
             user: null,
@@ -89,6 +95,7 @@ createApp({
             nextCategory: '',  // '' = 자동(다양성), 그 외 = 해당 종류로 추천
             nextCategoryOptions: ['카페', '명소', '맛집', '전시', '디저트', '바/술집'],
             // 저장 결과 모달
+            showPublicSaveModal: false,
             showSaveResultModal: false,
             saveResultTitle: '',
             saveResultMessage: '',
@@ -603,6 +610,14 @@ createApp({
                 this.updateMap();
             }
             this.nextSuggestions = this.nextSuggestions.filter(s => s.place.id !== place.id);
+        },
+        openPublicSaveModal() {
+            this.showPublicSaveModal = true;
+        },
+        confirmSaveCourse(makePublic) {
+            this.showPublicSaveModal = false;
+            this.isPublicCourse = Boolean(makePublic);
+            this.saveCourseEdits();
         },
         saveCourseEdits() {
             this.saving = true;

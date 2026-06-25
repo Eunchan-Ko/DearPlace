@@ -214,10 +214,12 @@ createApp({
             return {};
         },
         canShowCourseActions() {
+            if (!this.isGroupMode) return this.pinnedPlaces.length > 0;
             return Boolean(this.region) || this.pinnedPlaces.length > 0;
         },
         canGenerateCourse() {
             if (this.courseIdForAdd) return this.pinnedPlaces.length > 0;
+            if (!this.isGroupMode) return this.pinnedPlaces.length > 0;
             return Boolean(this.region) || this.pinnedPlaces.length > 0;
         },
         // 그룹 모드 여부 (활성 그룹이 있으면 그룹 모드, 없으면 혼자 가기 모드)
@@ -1014,6 +1016,11 @@ createApp({
         // ── 코스 만들기 분기/설문 ──────────────────────────────
         openBuilderModal() {
             if (!this.authenticated) { this.showLoginModal = true; return; }
+            if (!this.isGroupMode && this.pinnedPlaces.length === 0) {
+                alert("혼자 탐색으로 코스를 만들려면 오늘의 픽을 먼저 선택해주세요.");
+                this.activeTab = 'pins';
+                return;
+            }
             if (!this.resolvedRegion && this.pinnedPlaces.length === 0) {
                 alert("코스로 만들 장소(오늘의 픽)를 먼저 선택해주세요.");
                 return;
@@ -1043,6 +1050,11 @@ createApp({
         },
         async submitAiCourse() {
             const region = this.resolvedRegion;
+            if (!this.isGroupMode && this.pinnedPlaces.length === 0) {
+                alert("혼자 탐색으로 코스를 만들려면 오늘의 픽을 먼저 선택해주세요.");
+                this.builderStep = 'choose';
+                return;
+            }
             if (!region && this.pinnedPlaces.length === 0) {
                 alert("코스로 만들 장소를 먼저 선택해주세요.");
                 this.builderStep = 'choose';
@@ -1077,6 +1089,10 @@ createApp({
         },
         async startManualPath() {
             if (!this.authenticated) { this.showLoginModal = true; return; }
+            if (!this.isGroupMode && this.pinnedPlaces.length === 0) {
+                alert("혼자 탐색으로 코스를 만들려면 오늘의 픽을 먼저 선택해주세요.");
+                return;
+            }
             this.generatingCourse = true;
             try {
                 const res = await fetch('/api/courses/draft/', {
@@ -1102,6 +1118,10 @@ createApp({
                 return;
             }
             const selectedRegion = this.region || this.inferRegionFromPinnedPlaces();
+            if (!this.isGroupMode && this.pinnedPlaces.length === 0) {
+                alert("혼자 탐색으로 코스를 만들려면 오늘의 픽을 먼저 선택해주세요.");
+                return;
+            }
             if (!selectedRegion && this.pinnedPlaces.length === 0) {
                 alert("코스로 만들 장소를 먼저 선택해주세요.");
                 return;

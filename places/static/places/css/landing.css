@@ -9,11 +9,26 @@ h1 {
     -webkit-text-fill-color: transparent;
 }
 
+.landing-hero-title {
+    margin-top: 1rem;
+    background: linear-gradient(135deg, #d95f78 0%, #f06f8c 55%, #ff9daf 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
 .subtitle {
     font-size: 1.02rem;
     color: var(--text-secondary);
     line-height: 1.6;
     margin-bottom: 2rem;
+}
+
+.subtitle-emphasis {
+    display: inline-block;
+    margin-bottom: 0.22rem;
+    color: #1f2933;
+    font-size: 1.12rem;
+    font-weight: 900;
 }
 
 .landing-card {
@@ -24,7 +39,7 @@ h1 {
 
 .popular-strip-section {
     width: min(1100px, 100%);
-    margin: 1.5rem auto 0;
+    margin: 3.25rem auto 0;
 }
 
 .popular-strip-header {
@@ -197,6 +212,99 @@ h1 {
     white-space: nowrap;
     color: var(--text-primary);
     font-weight: 700;
+}
+
+.modal-title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.modal-title-row .modal-title {
+    margin-bottom: 0;
+}
+
+.modal-title-row .btn-mini {
+    flex: 0 0 auto;
+}
+
+.friend-search-box {
+    margin-top: 1rem;
+}
+
+.friend-search-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+}
+
+.friend-search-row input {
+    flex: 1;
+    min-width: 0;
+}
+
+.friend-search-row .btn-mini {
+    flex: 0 0 auto;
+    min-width: 4.5rem;
+}
+
+.friend-add-message {
+    margin: 0.8rem 0 0;
+    color: var(--accent-color);
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.friend-search-results {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-top: 1rem;
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.friend-search-result {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.75rem;
+    border: 1px solid rgba(232, 111, 134, 0.14);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.78);
+}
+
+.friend-result-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.friend-result-copy strong,
+.friend-result-copy span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.friend-result-copy strong {
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.friend-result-copy span {
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+}
+
+.friend-empty-text {
+    margin: 1rem 0 0;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
 }
 
 .popular-strip {
@@ -1143,6 +1251,19 @@ h1 {
     
     .block-action-label {
         font-size: 1.1rem;
+    }
+
+    .friend-search-row {
+        flex-direction: column;
+    }
+
+    .modal-title-row {
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .popular-strip-section {
+        margin-top: 2.4rem;
     }
 }
 

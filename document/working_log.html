@@ -424,5 +424,56 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>27. 메인 문구와 그룹 친구 추가 UX 개선</h2>
+        <ul>
+            <li><code>places/templates/places/landing.html</code>: 메인 히어로 문구를 “오늘 뭐하고 놀지?” 중심으로 바꾸고, 설명 문구에 사용자 닉네임을 반영하도록 수정했다. 주요 카드 문구도 AI 코스 생성/지도 탐색의 사용 목적이 바로 드러나도록 교체했다.</li>
+            <li><code>places/templates/places/landing.html</code>, <code>places/static/places/js/landing.js</code>: 그룹 관리 모달에서 바로 친구 추가 모달을 열 수 있게 하고, 닉네임 검색 후 친구 추가 API로 등록한 뒤 그룹 초대 목록이 갱신되도록 연결했다.</li>
+            <li><code>places/static/places/css/landing.css</code>: 메인 제목 색상을 핑크 중심에서 차분한 딥 그린/그레이 톤으로 조정하고, 메인 카드와 인기 코스 섹션 사이 간격 및 친구 추가 모달 스타일을 정리했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>28. 인기 코스 후기와 공개 등록 플로우 분리</h2>
+        <ul>
+            <li><code>courses/templates/courses/course.html</code>, <code>courses/static/courses/js/course.js</code>: 코스 후기 작성 영역은 인기 코스 보기 모드(<code>?view=1</code>)의 공개 코스에서만 보이도록 제한하고, 편집 화면에서는 노출되지 않게 했다.</li>
+            <li><code>courses/templates/courses/course.html</code>, <code>courses/static/courses/js/course.js</code>: 기존 “인기 코스에 공개” 체크박스를 제거하고, <strong>동선 저장</strong> 클릭 시 공개 등록 여부를 묻는 모달에서 비공개 저장 또는 등록 저장을 선택하도록 변경했다.</li>
+            <li><code>places/templates/places/landing.html</code>, <code>places/static/places/js/landing.js</code>: AI 코스 생성 설문에서 공개 체크박스를 제거하고, 생성 직후 코스는 기본 비공개로 저장되도록 했다.</li>
+            <li><code>courses/views.py</code>, <code>places/tests.py</code>: 리뷰 생성 API도 공개 코스에만 허용하도록 권한 검사를 추가하고, 기존 리뷰 작성 테스트는 공개 코스를 대상으로 하도록 맞췄다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>29. 그룹 모달 친구 추가 버튼 위치 보정</h2>
+        <ul>
+            <li><code>places/templates/places/landing.html</code>, <code>places/static/places/css/landing.css</code>: 그룹 관리 모달과 새 그룹 만들기 모달의 친구 추가 버튼을 하단 액션에서 제거하고 우측 상단 제목 줄로 이동했다.</li>
+            <li><code>places/static/places/js/landing.js</code>: 친구 검색 모달을 닫으면 직전에 열려 있던 그룹 관리 또는 새 그룹 만들기 모달로 돌아오도록 상태를 보존했다.</li>
+            <li><code>places/templates/places/landing.html</code>, <code>places/static/places/css/landing.css</code>: 메인 상단의 <code>AI 코스 메이커</code> 태그를 복원하고 “오늘 뭐하고 놀지?” 제목 색상을 기존 핑크 그라데이션으로 되돌렸다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>30. 메인 강조 문구와 인기코스 상세 간격 보정</h2>
+        <ul>
+            <li><code>places/templates/places/landing.html</code>, <code>places/static/places/css/landing.css</code>: “검색은 줄이고, 선택은 쉽게!” 문구를 별도 강조 span으로 분리하고 검은색 굵은 문구로 더 잘 보이게 조정했다.</li>
+            <li><code>places/static/places/css/course.css</code>: 인기코스 상세보기에서 코스 제목, 설명, 좋아요 버튼, 후기 작성 영역 사이의 상하 간격과 줄간격을 넓혀 글자가 붙어 보이지 않도록 보정했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>31. 혼자 탐색 코스 생성 조건 강화</h2>
+        <ul>
+            <li><code>places/static/places/js/search.js</code>: 혼자 탐색 모드에서는 지역 검색만으로 코스를 만들 수 없도록 하고, 오늘의 픽이 1개 이상 있을 때만 코스 만들기 카드와 생성 버튼이 활성화되도록 수정했다.</li>
+            <li><code>places/static/places/js/search.js</code>: AI 코스 생성, 직접 코스 생성, 기존 생성 함수 진입부에도 오늘의 픽 필수 검사를 추가해 우회 호출을 방지했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>32. 시간 선택 오후 기본 위치 조정</h2>
+        <ul>
+            <li><code>places/static/places/js/landing.js</code>: 시간 선택 메뉴의 기본 오후 시간을 6시에서 1시로 바꾸고, 오후 탭 선택 시 활성 시간 셀이 1시 근처로 스크롤되도록 조정했다.</li>
+        </ul>
+    </div>
+
 </body>
 </html>
