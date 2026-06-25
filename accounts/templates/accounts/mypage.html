@@ -15,11 +15,22 @@
         .mypage-wrap { width: min(1100px, 100%); max-width: 1100px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
         .mypage-back { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-secondary); text-decoration: none; font-size: 0.9rem; margin-bottom: 1.25rem; }
         .profile-card { display: flex; align-items: center; gap: 1.25rem; padding: 1.75rem; border-radius: 20px; background: white; box-shadow: 0 8px 30px rgba(0,0,0,0.06); }
-        .profile-avatar { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg,#f8f3f5,#e8eef0); border: 1px solid rgba(111,104,109,0.12); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #7b7479; flex-shrink: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+        .profile-avatar-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.55rem; flex-shrink: 0; }
+        .profile-avatar { width: 108px; height: 108px; border-radius: 50%; background: linear-gradient(135deg,#f8f3f5,#e8eef0); border: 1px solid rgba(111,104,109,0.12); display: flex; align-items: center; justify-content: center; font-size: 2.7rem; color: #7b7479; overflow: hidden; box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+        .profile-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .profile-image-input { display: none; }
+        .profile-info { flex: 1; min-width: 0; }
         .profile-name { font-size: 1.5rem; font-weight: 800; font-family: 'Outfit', sans-serif; }
         .profile-status { color: var(--text-secondary); margin-top: 0.25rem; }
         .profile-meta { display: flex; gap: 1rem; margin-top: 0.6rem; font-size: 0.85rem; color: var(--text-secondary); }
         .profile-actions { margin-left: auto; }
+        .profile-edit-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.8rem; }
+        .nickname-edit-panel { margin-top: 0.75rem; }
+        .nickname-edit-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+        .nickname-edit-row input { min-width: 220px; flex: 1; padding: 0.62rem 0.85rem; border: 1px solid rgba(0,0,0,0.1); border-radius: 10px; font: inherit; }
+        .nickname-edit-message { margin-top: 0.45rem; font-size: 0.82rem; font-weight: 700; }
+        .nickname-edit-message.error { color: #d32f2f; }
+        .nickname-edit-message.success { color: #2e7d32; }
         .section { margin-top: 2rem; }
         .section-title { font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
         .place-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
@@ -43,6 +54,10 @@
         .conn-row .spacer { margin-left: auto; display: flex; gap: 0.5rem; }
         .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 0.7rem 1.2rem; border-radius: 10px; z-index: 2000; font-size: 0.9rem; }
         [v-cloak] { display: none; }
+        @media (max-width: 640px) {
+            .profile-card { align-items: flex-start; }
+            .profile-avatar { width: 92px; height: 92px; font-size: 2.35rem; }
+        }
     </style>
 </head>
 <body>
@@ -55,13 +70,38 @@
 
         <!-- Profile -->
         <div class="profile-card">
-            <div class="profile-avatar">👤</div>
-            <div>
+            <div class="profile-avatar-wrap">
+                <div class="profile-avatar">
+                    <img v-if="profile.profile_image_url" :src="profile.profile_image_url" alt="프로필 사진">
+                    <span v-else>👤</span>
+                </div>
+                <template v-if="isOwner">
+                    <input ref="profileImageInput" class="profile-image-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" @change="uploadProfileImage">
+                </template>
+            </div>
+            <div class="profile-info">
                 <div class="profile-name">[[ profile.display_name || profile.nickname || profile.username ]]</div>
                 <div class="profile-status">[[ profile.status || '상태 메시지가 없습니다.' ]]</div>
                 <div class="profile-meta">
                     <span>⭐ [[ profile.total_points ]]p</span>
                     <span v-if="sharesGroup">👥 같은 그룹 구성원</span>
+                </div>
+                <div class="nickname-edit-panel" v-if="isOwner">
+                    <div v-if="!nicknameEditMode" class="profile-edit-actions">
+                        <button class="btn-mini btn-secondary" @click="$refs.profileImageInput.click()" :disabled="profileImageSaving">
+                            [[ profileImageSaving ? '업로드 중...' : '사진 변경' ]]
+                        </button>
+                        <button class="btn-mini btn-secondary" @click="startNicknameEdit">닉네임 변경</button>
+                    </div>
+                    <div v-else>
+                        <div class="nickname-edit-row">
+                            <input type="text" v-model="nicknameDraft" placeholder="새 닉네임을 입력하세요" @keyup.enter="nicknameChecked ? saveNickname() : checkNicknameAvailability()">
+                            <button class="btn-mini btn-secondary" @click="checkNicknameAvailability" :disabled="checkingNickname || nicknameSaving || !nicknameDraft.trim()">[[ checkingNickname ? '확인 중...' : '중복확인' ]]</button>
+                            <button class="btn-mini btn-primary" @click="saveNickname" :disabled="nicknameSaving || !nicknameDraft.trim() || !nicknameChecked">저장</button>
+                            <button class="btn-mini btn-secondary" @click="cancelNicknameEdit" :disabled="nicknameSaving || checkingNickname">취소</button>
+                        </div>
+                        <div v-if="nicknameMessage" class="nickname-edit-message" :class="nicknameChecked ? 'success' : 'error'">[[ nicknameMessage ]]</div>
+                    </div>
                 </div>
             </div>
             <div class="profile-actions">

@@ -545,12 +545,15 @@
                 <label style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 0.5rem;">내 그룹</label>
                 <div v-if="groupsList.length" class="group-manage-list">
                     <div v-for="g in groupsList" :key="g.id" class="group-manage-card" :class="{ active: g.id === activeGroupId }">
-                        <div style="display:flex; align-items:center; gap:0.5rem;">
+                        <div class="group-manage-row">
                             <button @click="selectActiveGroup(g.id)" class="group-select-button">
                                 <span v-if="g.id === activeGroupId" class="active-group-indicator">✓</span>
                                 <span class="group-select-name">[[ g.name ]]</span>
                             </button>
                             <button class="btn-mini btn-secondary" @click="toggleInvitePanel(g.id)">친구 초대</button>
+                            <button v-if="g.can_delete" class="btn-mini btn-danger" @click="deleteGroup(g)" :disabled="deletingGroupId === g.id">
+                                [[ deletingGroupId === g.id ? '삭제 중...' : '삭제' ]]
+                            </button>
                         </div>
 
                         <!-- 그룹별 친구 초대 패널 -->

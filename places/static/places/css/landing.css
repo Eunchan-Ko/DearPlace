@@ -126,6 +126,12 @@ h1 {
     box-shadow: 0 8px 20px rgba(230, 126, 148, 0.08);
 }
 
+.group-manage-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
 .group-select-button {
     flex: 1;
     display: inline-flex;
@@ -160,6 +166,17 @@ h1 {
     box-shadow: 0 5px 12px rgba(230, 126, 148, 0.2);
     font-size: 0.82rem;
     font-weight: 900;
+}
+
+.btn-mini.btn-danger {
+    color: #b42318;
+    border-color: rgba(180, 35, 24, 0.22);
+    background: rgba(255, 245, 244, 0.9);
+}
+
+.btn-mini.btn-danger:hover:not(:disabled) {
+    border-color: rgba(180, 35, 24, 0.42);
+    background: #fff1f0;
 }
 
 .group-invite-inline-panel {

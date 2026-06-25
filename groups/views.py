@@ -20,6 +20,15 @@ def _serialize_member_user(user):
     }
 
 
+def _serialize_group_for_user(group, user, membership=None):
+    data = GroupSerializer(group).data
+    if membership is None:
+        membership = GroupMember.objects.filter(group=group, user=user).first()
+    data['role'] = membership.role if membership else ''
+    data['can_delete'] = bool(membership and membership.role == 'leader')
+    return data
+
+
 @api_view(['GET', 'POST'])
 def user_groups(request):
     user = get_current_user(request)
@@ -31,9 +40,8 @@ def user_groups(request):
         memberships = GroupMember.objects.filter(
             user=user, status=GroupMember.STATUS_ACCEPTED
         ).select_related('group')
-        groups = [m.group for m in memberships]
-        serializer = GroupSerializer(groups, many=True)
-        return Response(serializer.data)
+        groups = [_serialize_group_for_user(m.group, user, m) for m in memberships]
+        return Response(groups)
 
     elif request.method == 'POST':
         name = request.data.get('name')
@@ -67,7 +75,30 @@ def user_groups(request):
 
         data = GroupSerializer(group).data
         data['invited'] = invited
+        data['role'] = 'leader'
+        data['can_delete'] = True
         return Response(data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['DELETE'])
+def delete_group(request, group_id):
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    group = get_object_or_404(Group, id=group_id)
+    membership = GroupMember.objects.filter(
+        group=group, user=user, status=GroupMember.STATUS_ACCEPTED
+    ).first()
+    if not membership or membership.role != 'leader':
+        return Response({"error": "그룹장만 그룹을 삭제할 수 있습니다."}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.session.get('active_group_id') == group.id:
+        request.session['active_group_id'] = None
+        request.session['solo_mode'] = True
+
+    group.delete()
+    return Response({"message": "그룹이 삭제되었습니다."})
 
 
 @api_view(['POST'])

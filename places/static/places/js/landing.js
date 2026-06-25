@@ -94,6 +94,7 @@ createApp({
             selectedInvitees: [],
             groupInvitations: [],
             inviteOpenGroupId: null,
+            deletingGroupId: null,
             existingInviteSelected: [],
             friendSearchQuery: '',
             friendSearchResults: [],
@@ -583,6 +584,37 @@ createApp({
                 this.existingInviteSelected = [];
             })
             .catch(err => console.error("Error inviting to group:", err));
+        },
+        deleteGroup(group) {
+            if (!group || !group.id || this.deletingGroupId) return;
+            if (!confirm(`'${group.name}' 그룹을 삭제할까요? 삭제한 그룹은 복구할 수 없습니다.`)) return;
+
+            this.deletingGroupId = group.id;
+            fetch(`/api/groups/${group.id}/`, {
+                method: 'DELETE',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken()
+                }
+            })
+            .then(res => res.json().then(data => {
+                if (!res.ok) throw new Error(data.error || '그룹 삭제에 실패했습니다.');
+                return data;
+            }))
+            .then(data => {
+                alert(data.message || '그룹이 삭제되었습니다.');
+                this.inviteOpenGroupId = null;
+                this.existingInviteSelected = [];
+                this.fetchGroups();
+                this.fetchCurrentUser();
+            })
+            .catch(err => {
+                alert(err.message || '그룹 삭제에 실패했습니다.');
+                console.error("Error deleting group:", err);
+            })
+            .finally(() => {
+                this.deletingGroupId = null;
+            });
         },
         openGroupModal() {
             if (!this.authenticated) {

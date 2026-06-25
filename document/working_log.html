@@ -475,5 +475,40 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>33. 마이페이지 닉네임 변경 UI 추가</h2>
+        <ul>
+            <li><code>accounts/templates/accounts/mypage.html</code>: 본인 마이페이지 프로필 카드에 닉네임 변경 버튼과 입력/저장/취소 UI를 추가했다.</li>
+            <li><code>accounts/static/accounts/js/mypage.js</code>: 기존 닉네임 저장 API(<code>/api/users/nickname/</code>)를 재사용해 닉네임을 변경하고, 저장 후 프로필 표시와 현재 사용자 정보를 즉시 갱신하도록 연결했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>34. 마이페이지 프로필 사진 변경 기능 추가</h2>
+        <ul>
+            <li><code>accounts/views.py</code>, <code>accounts/urls.py</code>: 프로필 사진 업로드 API를 추가하고, 사용자 직렬화 응답에 <code>profile_image_url</code>을 포함했다. 업로드 파일은 DB 컬럼 추가 없이 <code>media/profile_images/user_사용자ID.확장자</code> 규칙으로 저장하며, 5MB 이하의 jpg/png/gif/webp만 허용한다.</li>
+            <li><code>dearplace/settings.py</code>, <code>dearplace/urls.py</code>: 개발 환경에서 업로드된 media 파일을 제공할 수 있도록 <code>MEDIA_URL</code>, <code>MEDIA_ROOT</code>와 static serving 설정을 추가했다.</li>
+            <li><code>accounts/templates/accounts/mypage.html</code>, <code>accounts/static/accounts/js/mypage.js</code>: 본인 마이페이지에서 프로필 사진을 표시하고 파일 선택으로 즉시 변경할 수 있도록 UI와 FormData 업로드 로직을 연결했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>35. 마이페이지 닉네임 중복확인 및 버튼 정렬</h2>
+        <ul>
+            <li><code>accounts/templates/accounts/mypage.html</code>: 프로필 사진 변경 버튼과 닉네임 변경 버튼을 프로필 정보 아래 같은 줄에 배치하고, 닉네임 편집 상태에서는 중복확인/저장/취소 버튼이 한 줄로 보이도록 정리했다.</li>
+            <li><code>accounts/static/accounts/js/mypage.js</code>: 닉네임 변경 전 <code>/api/users/check-nickname/</code>으로 중복확인을 완료해야 저장할 수 있도록 상태값과 검증 흐름을 추가했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>36. 프로필 사진 확대 및 그룹 삭제 기능 추가</h2>
+        <ul>
+            <li><code>accounts/templates/accounts/mypage.html</code>: 마이페이지 프로필 사진 영역을 더 크게 보여주도록 아바타 크기를 확대하고 모바일 크기를 함께 조정했다.</li>
+            <li><code>groups/views.py</code>, <code>groups/urls.py</code>: 그룹장이 그룹을 삭제할 수 있는 DELETE API를 추가하고, 활성 그룹 삭제 시 세션을 혼자 탐색 상태로 정리하도록 처리했다.</li>
+            <li><code>places/templates/places/landing.html</code>, <code>places/static/places/js/landing.js</code>, <code>places/static/places/css/landing.css</code>: 그룹 관리 모달의 그룹장 카드에 삭제 버튼을 표시하고 삭제 확인/진행 상태/목록 갱신을 연결했다.</li>
+            <li><code>groups/tests.py</code>: 그룹장 삭제 성공과 일반 멤버 삭제 차단 테스트를 추가했다.</li>
+        </ul>
+    </div>
+
 </body>
 </html>

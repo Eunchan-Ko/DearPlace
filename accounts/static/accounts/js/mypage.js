@@ -28,7 +28,14 @@ createApp({
             searchPerformed: false,
 
             busy: false,
-            toast: ''
+            toast: '',
+            nicknameEditMode: false,
+            nicknameDraft: '',
+            nicknameChecked: false,
+            nicknameMessage: '',
+            checkingNickname: false,
+            nicknameSaving: false,
+            profileImageSaving: false
         };
     },
     computed: {
@@ -37,6 +44,12 @@ createApp({
         },
         displayedCourses() {
             return this.courseTab === 'created' ? this.createdCourses : this.likedCourses;
+        }
+    },
+    watch: {
+        nicknameDraft() {
+            this.nicknameChecked = false;
+            this.nicknameMessage = '';
         }
     },
     mounted() {
@@ -133,6 +146,105 @@ createApp({
             if (this.relationship.state === 'self') this.fetchCourseLists();
             if (this.canViewHearts) this.fetchLikedPlaces();
             if (this.searchPerformed && this.searchQuery.trim()) this.searchUsers();
+        },
+        startNicknameEdit() {
+            this.nicknameDraft = this.profile.nickname || this.profile.display_name || '';
+            this.nicknameChecked = false;
+            this.nicknameMessage = '';
+            this.nicknameEditMode = true;
+        },
+        cancelNicknameEdit() {
+            this.nicknameEditMode = false;
+            this.nicknameDraft = '';
+            this.nicknameChecked = false;
+            this.nicknameMessage = '';
+            this.checkingNickname = false;
+        },
+        async checkNicknameAvailability() {
+            const nickname = this.nicknameDraft.trim();
+            if (!nickname) {
+                this.nicknameChecked = false;
+                this.nicknameMessage = '닉네임을 입력해주세요.';
+                return;
+            }
+
+            const currentNickname = (this.profile.nickname || this.profile.display_name || '').trim();
+            if (nickname.toLowerCase() === currentNickname.toLowerCase()) {
+                this.nicknameChecked = true;
+                this.nicknameMessage = '현재 사용 중인 닉네임입니다.';
+                return;
+            }
+
+            this.checkingNickname = true;
+            this.nicknameChecked = false;
+            this.nicknameMessage = '';
+            try {
+                const res = await fetch(`/api/users/check-nickname/?nickname=${encodeURIComponent(nickname)}`);
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || '닉네임 중복확인에 실패했습니다.');
+                this.nicknameChecked = data.available;
+                this.nicknameMessage = data.message;
+            } catch (e) {
+                this.nicknameChecked = false;
+                this.nicknameMessage = e.message;
+            } finally {
+                this.checkingNickname = false;
+            }
+        },
+        async saveNickname() {
+            const nickname = this.nicknameDraft.trim();
+            if (!nickname) {
+                this.nicknameMessage = '닉네임을 입력해주세요.';
+                return;
+            }
+            if (!this.nicknameChecked) {
+                this.nicknameMessage = '닉네임 중복확인을 먼저 진행해주세요.';
+                return;
+            }
+            this.nicknameSaving = true;
+            this.nicknameMessage = '';
+            try {
+                const data = await this.postJson('/api/users/nickname/', { nickname });
+                this.profile = data.user;
+                this.currentUser = data.user;
+                this.nicknameEditMode = false;
+                this.nicknameDraft = '';
+                this.nicknameChecked = false;
+                this.nicknameMessage = '';
+                this.showToast('닉네임이 변경되었습니다.');
+            } catch (e) {
+                this.nicknameChecked = false;
+                this.nicknameMessage = e.message;
+            } finally {
+                this.nicknameSaving = false;
+            }
+        },
+        async uploadProfileImage(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const formData = new FormData();
+            formData.append('profile_image', file);
+            this.profileImageSaving = true;
+            try {
+                const res = await fetch('/api/users/profile-image/', {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': this.getCsrfToken()
+                    },
+                    body: formData
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || '프로필 사진 변경에 실패했습니다.');
+                this.profile = data.user;
+                this.currentUser = data.user;
+                this.showToast(data.message || '프로필 사진이 변경되었습니다.');
+            } catch (e) {
+                this.showToast(e.message);
+            } finally {
+                this.profileImageSaving = false;
+                event.target.value = '';
+            }
         },
         onSearchInput() {
             if (!this.searchQuery.trim()) {

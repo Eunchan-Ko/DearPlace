@@ -2,11 +2,14 @@
 from urllib.parse import urlencode
 
 import logging
+from pathlib import Path
 
 import requests
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.core import signing
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db import IntegrityError
 from django.urls import reverse
 from django.http import JsonResponse
@@ -24,6 +27,17 @@ from places.utils import get_current_user
 from .models import Friend
 
 logger = logging.getLogger(__name__)
+
+PROFILE_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp']
+
+
+def _profile_image_url(user):
+    media_root = Path(settings.MEDIA_ROOT)
+    for ext in PROFILE_IMAGE_EXTENSIONS:
+        path = media_root / 'profile_images' / f'user_{user.id}.{ext}'
+        if path.exists():
+            return f'{settings.MEDIA_URL}profile_images/user_{user.id}.{ext}'
+    return ''
 
 
 def signup_page(request):
@@ -105,6 +119,43 @@ def set_nickname(request):
         "message": "닉네임이 설정되었습니다.",
         "user": serialize_user(user),
         "csrf_token": get_token(request)
+    })
+
+
+@api_view(['POST'])
+def set_profile_image(request):
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    image = request.FILES.get('profile_image')
+    if not image:
+        return Response({"error": "프로필 사진을 선택해주세요."}, status=status.HTTP_400_BAD_REQUEST)
+    if image.size > 5 * 1024 * 1024:
+        return Response({"error": "프로필 사진은 5MB 이하만 업로드할 수 있습니다."}, status=status.HTTP_400_BAD_REQUEST)
+
+    validator = FileExtensionValidator(allowed_extensions=PROFILE_IMAGE_EXTENSIONS)
+    try:
+        validator(image)
+    except ValidationError:
+        return Response({"error": "jpg, png, gif, webp 이미지만 업로드할 수 있습니다."}, status=status.HTTP_400_BAD_REQUEST)
+
+    ext = image.name.rsplit('.', 1)[-1].lower()
+    upload_dir = Path(settings.MEDIA_ROOT) / 'profile_images'
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    for old_ext in PROFILE_IMAGE_EXTENSIONS:
+        old_path = upload_dir / f'user_{user.id}.{old_ext}'
+        if old_path.exists():
+            old_path.unlink()
+
+    target_path = upload_dir / f'user_{user.id}.{ext}'
+    with target_path.open('wb+') as destination:
+        for chunk in image.chunks():
+            destination.write(chunk)
+
+    return Response({
+        "message": "프로필 사진이 변경되었습니다.",
+        "user": serialize_user(user),
     })
 
 
@@ -438,7 +489,8 @@ def serialize_user(user):
         "nickname": nickname,
         "display_name": display_name,
         "status": user.status,
-        "total_points": user.total_points
+        "total_points": user.total_points,
+        "profile_image_url": _profile_image_url(user)
     }
 
 

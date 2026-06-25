@@ -16,6 +16,8 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
+from django.conf import settings
+from django.conf.urls.static import static
 
 from accounts import views as accounts_views
 
@@ -29,3 +31,6 @@ urlpatterns = [
     # 캐치올: domain.com/<username> 마이페이지. 다른 모든 라우트보다 뒤에 두어야 함.
     path('<str:username>/', accounts_views.mypage_page, name='mypage'),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
