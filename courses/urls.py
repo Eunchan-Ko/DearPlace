@@ -16,6 +16,7 @@ urlpatterns = [
     path('api/courses/<int:course_id>/like/', views.toggle_course_like, name='toggle_course_like'),
     path('api/courses/<int:course_id>/track-view/', views.track_course_view, name='track_course_view'),
     path('api/courses/<int:course_id>/update/', views.update_course, name='update_course'),
+    path('api/courses/<int:course_id>/hide/', views.hide_course, name='hide_course'),
     path('api/courses/<int:course_id>/clone/', views.clone_course, name='clone_course'),
     path('api/courses/review/', views.create_course_review, name='create_course_review'),
     path('api/courses/draft/', views.create_draft_course, name='create_draft_course'),

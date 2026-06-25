@@ -229,6 +229,23 @@ def toggle_heart(request):
     })
 
 
+@api_view(['POST'])
+def hide_heart(request):
+    """좋아요한 장소를 마이페이지에서만 숨긴다(per-user soft delete).
+    그룹 공유 지도/코스 생성 후보에는 그대로 남는다(Heart 행은 보존)."""
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+    place_id = request.data.get('place_id')
+    if not place_id:
+        return Response({"error": "장소 정보가 없습니다."}, status=status.HTTP_400_BAD_REQUEST)
+    # 같은 장소에 그룹별로 여러 Heart가 있을 수 있으므로 모두 숨김 처리
+    updated = Heart.objects.filter(user=user, place_id=place_id).update(is_hidden=True)
+    if not updated:
+        return Response({"error": "좋아요한 장소를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+    return Response({"message": "마이페이지에서 숨겼습니다."})
+
+
 @api_view(['GET'])
 def get_user_hearts(request):
     user = get_current_user(request)

@@ -65,6 +65,8 @@ class Heart(models.Model):
     place = models.ForeignKey(Place, on_delete=models.CASCADE, related_name='hearts')
     active_group = models.ForeignKey('groups.Group', on_delete=models.SET_NULL, null=True, blank=True, related_name='hearts')
     created_at = models.DateTimeField(auto_now_add=True)
+    # 마이페이지에서만 숨김(per-user soft delete). 그룹 공유/코스 생성 후보에는 그대로 반영된다.
+    is_hidden = models.BooleanField(default=False)
 
     class Meta:
         unique_together = ('user', 'place', 'active_group')

@@ -387,7 +387,8 @@ def user_liked_places(request, username):
             status=status.HTTP_403_FORBIDDEN
         )
 
-    hearts = Heart.objects.filter(user=target).select_related('place').order_by('-created_at')
+    # 마이페이지 목록에서만 숨긴 장소(is_hidden)는 제외한다.
+    hearts = Heart.objects.filter(user=target, is_hidden=False).select_related('place').order_by('-created_at')
     # 동일 장소 중복 제거 (그룹별로 여러 Heart가 있을 수 있음)
     seen = set()
     places = []

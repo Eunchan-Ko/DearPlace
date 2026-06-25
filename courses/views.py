@@ -129,9 +129,27 @@ def get_created_courses(request):
     user = get_current_user(request)
     if not user:
         return Response({"error": "濡쒓렇?몄씠 ?꾩슂?⑸땲??"}, status=status.HTTP_401_UNAUTHORIZED)
-    courses = Course.objects.filter(creator=user).order_by('-created_at')
+    courses = Course.objects.filter(creator=user, is_hidden=False).order_by('-created_at')
     serializer = CourseSerializer(courses, many=True, context={'user': user})
     return Response(serializer.data)
+
+
+@api_view(['POST'])
+def hide_course(request, course_id):
+    """내가 만든 코스를 마이페이지 '내가 만든 코스'에서만 숨긴다(per-user soft delete).
+    인기/추천/남이 저장한 목록에는 그대로 노출된다(Course 행 보존)."""
+    user = get_current_user(request)
+    if not user:
+        return Response({"error": "로그인이 필요합니다."}, status=status.HTTP_401_UNAUTHORIZED)
+    try:
+        course = Course.objects.get(id=course_id)
+    except Course.DoesNotExist:
+        return Response({"error": "코스를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+    if course.creator_id != user.id:
+        return Response({"error": "본인이 만든 코스만 삭제할 수 있습니다."}, status=status.HTTP_403_FORBIDDEN)
+    course.is_hidden = True
+    course.save(update_fields=['is_hidden'])
+    return Response({"message": "마이페이지에서 숨겼습니다."})
 
 
 @api_view(['GET'])
