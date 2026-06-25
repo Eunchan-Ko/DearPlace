@@ -286,6 +286,17 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>27. DB 전환 — SQLite에서 Supabase(PostgreSQL)로 이관</h2>
+        <ul>
+            <li><code>dearplace/settings.py</code>: <code>DATABASES['default']</code> 엔진을 <code>django.db.backends.sqlite3</code> → <code>django.db.backends.postgresql</code>로 변경하고, 접속 정보(HOST/PORT/USER/NAME/PASSWORD)를 <code>.env</code>에서 읽도록 했다. Supabase 세션 풀러(<code>aws-1-ap-northeast-2.pooler.supabase.com:5432</code>)에 <code>sslmode=require</code>로 접속하며, 풀러 슬롯 점유를 피하기 위해 <code>CONN_MAX_AGE=0</code>으로 두었다.</li>
+            <li><code>.env</code>: <code>SUPABASE_DB_HOST/PORT/NAME/USER</code>를 추가했다(비밀번호는 기존 <code>DATABASE_PASSWORD</code> 재사용). 세션 풀러 사용자명은 <code>postgres.&lt;프로젝트ref&gt;</code> 형식이며, 풀러 샤드가 <code>aws-0</code>가 아닌 <code>aws-1</code>임을 접속 테스트로 확인했다.</li>
+            <li><code>requirements.txt</code>: PostgreSQL 드라이버 <code>psycopg2-binary==2.9.11</code>을 추가했다(Python 3.14용 cp314 휠 설치).</li>
+            <li>데이터 이관: 기존 SQLite에서 장소 카탈로그(<code>places.Theme</code>·<code>places.Place</code>·<code>places.RouteCache</code>)만 <code>dumpdata</code>(UTF-8)로 추출한 뒤, Supabase에 <code>migrate</code> + <code>loaddata</code>로 적재했다(각각 4·469·189건). 사용자 종속 데이터(찜·코스·리뷰·친구·그룹)는 새로 시작하며, 적재 후 시퀀스를 재설정해 신규 PK 충돌을 방지했다.</li>
+            <li>모델/쿼리 변경 없음 — 원본 SQL 미사용, <code>JSONField</code>는 <code>jsonb</code>로 매핑, 대소문자 무관 조회(<code>__icontains</code>/<code>__iexact</code>) 사용으로 이식성을 확보했다. <code>runserver</code>로 <code>/api/places/</code>가 Supabase의 장소 469건을 한글까지 정상 반환함을 확인했다.</li>
+        </ul>
+    </div>
+
     <div class="backlog">
         <h1>추후 개발 할 일 (Backlog)</h1>
         <p>당장 구현하지는 않지만, 이후 개선을 위해 기록해 두는 항목들입니다.</p>
