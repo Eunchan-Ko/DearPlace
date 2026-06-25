@@ -350,6 +350,21 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>30. 프론트엔드 SPA 리팩토링 — Vite + Vue 3 빌드 체계 도입 (Step 0 + 인기 코스 이식)</h2>
+        <ul>
+            <li><strong>배경</strong>: 기존 프론트는 Django 템플릿 + CDN Vue를 페이지마다 별도 <code>createApp()</code>으로 띄워 헤더·모달·카드·CSRF/fetch 보일러플레이트·지도 초기화가 6개 템플릿/9개 JS에 복붙되어 있었다(~3,600줄 중복). 중복을 늘리지 않고 재사용·유지보수가 쉬운 구조로 전환하기 위해 빌드 기반 SPA로 리팩토링을 시작했다.</li>
+            <li><strong>아키텍처(동일 출처 · django-vite)</strong>: <code>frontend/</code>에 Vite + Vue Router + Pinia SPA를 구성. <strong>개발 진입점은 Django(:8000) 하나</strong> — <code>spa_view</code>가 개발 모드(<code>USE_VITE_DEV=True</code>)에는 Vite dev 서버(:5173) 에셋을 모듈로 로드하는 셸을 내려줘 <strong>이식된 페이지도 HMR(핫리로드)</strong>이 되고, 운영/빌드 검증에는 <code>static/spa/</code> 빌드 결과를 서빙한다. 미이식 페이지는 Django 템플릿 그대로. 동일 출처라 CORS·쿠키 변경 없이 세션/CSRF/OAuth가 그대로 동작한다.</li>
+            <li><strong>점진 이식 메커니즘</strong>: 새 <code>dearplace/views.py</code>의 <code>spa_view</code>가 빌드된 <code>index.html</code>을 서빙. 페이지를 이식하면 해당 Django URL 타깃만 템플릿 렌더 뷰 → <code>spa_view</code>로 교체(경로 동일, 링크 안 깨짐). 이식 전 페이지는 기존 Django 템플릿이 그대로 담당.</li>
+            <li><strong>공용 인프라(중복 제거)</strong>: <code>api/client.js</code>(CSRF 쿠키→<code>X-CSRFToken</code> 자동 첨부) + 엔드포인트 모듈, Pinia 스토어(<code>auth</code>/<code>groups</code>/<code>ui</code>), 레이아웃(<code>AppHeader</code>/<code>AppFooter</code>), 공통 컴포넌트(<code>BaseModal</code>/<code>Toast</code>), 인증 모달(<code>LoginModal</code>/<code>NicknameModal</code>), 지도 컴포저블(<code>useKakaoMap</code>, 기존 <code>mapControl.js</code> 통합), 코스 카드(<code>CourseCard</code>)·미니맵 유틸을 단일 출처로 작성. 기존 <code>static/css/common.css</code>는 복사 대신 import해 디자인 시스템을 그대로 단일 유지.</li>
+            <li><strong>백엔드 보강</strong>: <code>accounts.current_user</code>에 <code>@ensure_csrf_cookie</code>를 달아 SPA 첫 부팅 시 <code>csrftoken</code> 쿠키를 확실히 내려준다.</li>
+            <li><strong>1차 이식 — 인기 코스</strong>: <code>PopularCoursesView</code> + <code>CourseCard</code>로 <code>popular_courses.html</code>을 대체하고 <code>/popular-courses/</code> 라우트를 <code>spa_view</code>로 전환.</li>
+            <li><strong>검증</strong>: (개발) Vite+프록시로 현재 사용자/초대 알림 로드, 코스 좋아요 토글(POST에 <code>X-CSRFToken</code> 첨부) 200, 콘솔 에러 0. (빌드) <code>npm run build</code> → Django가 <code>:8000/popular-courses/</code>에서 SPA 셸 서빙, 에셋은 <code>/static/spa/assets/*</code> 로드, 딥링크/새로고침 정상. 미이식 페이지(<code>/</code> 등)는 기존 템플릿 그대로 렌더 확인. <code>manage.py check</code> 통과.</li>
+            <li><strong>전체 이식 완료</strong>: 인기 코스에 이어 <strong>회원가입·마이페이지·홈(랜딩)·탐색(지도)·코스 상세</strong>까지 6개 페이지를 모두 SPA로 이식하고 각 Django 라우트(<code>places/urls.py</code> <code>''</code>·<code>'search/'</code>, <code>courses/urls.py</code> 코스 상세, <code>&lt;str:username&gt;/</code> 캐치올)를 <code>spa_view</code>로 전환했다. 마이페이지는 <code>/:username</code> 라우트로 대응. 공용 컴포넌트(<code>CourseCard</code>·<code>PlaceCard</code>·<code>HeartButton</code>·<code>Tabs</code>·<code>BottomSheet</code>·<code>BaseModal</code>·<code>AppHeader/Footer</code>·AI/그룹 모달)와 <code>useKakaoMap</code> 컴포저블, api 모듈/Pinia 스토어로 중복을 단일 출처화했다. (랜딩 상세는 38번 항목 참조)</li>
+            <li><strong>최종 검증(라이브)</strong>: 회원가입 중복확인, 마이페이지(소유자/타인·탭 전환·친구·찜), 홈 AI 설문 다단계+그룹 표시, 탐색 카카오 지도+Tmap 검색(45건)+그룹 찜(4)·탭, 코스 상세 지도/동선(12스텝)/도보시간/리뷰 — 모두 정상, 콘솔 에러 0. <code>manage.py check</code>·테스트 43개 통과, <code>npm run build</code> 정상(92 모듈).</li>
+        </ul>
+    </div>
+
     <div class="backlog">
         <h1>추후 개발 할 일 (Backlog)</h1>
         <p>당장 구현하지는 않지만, 이후 개선을 위해 기록해 두는 항목들입니다.</p>
@@ -538,6 +553,33 @@
             <li><code>static/css/common.css</code>: <code>.user-avatar-mini</code> 안의 이미지가 원형 아바타에 꽉 차도록 <code>object-fit: cover</code>와 <code>overflow: hidden</code> 스타일을 추가했다.</li>
             <li><code>accounts/views.py</code>, <code>accounts/urls.py</code>: 상태 메시지를 변경하는 <code>POST /api/users/status/</code> API를 추가했다(최대 100자 검증, 직렬화 응답으로 즉시 갱신). 기존 닉네임 변경 API 패턴을 그대로 따랐다.</li>
             <li><code>accounts/templates/accounts/mypage.html</code>, <code>accounts/static/accounts/js/mypage.js</code>: 본인 마이페이지 프로필 카드에 '상태 메시지 변경' 버튼과 입력/저장/취소 UI를 추가하고, 저장 후 프로필 표시와 현재 사용자 정보를 즉시 갱신하도록 연결했다.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>38. 홈(랜딩) 페이지 Vue 3 SPA 이식</h2>
+        <ul>
+            <li><code>frontend/src/views/HomeView.vue</code>: 기존 <code>places/templates/places/landing.html</code> + <code>landing.js</code> + <code>landing.css</code>를 라우팅 뷰 컴포넌트로 이식했다. 헤더(그룹 알림 + 마이페이지 배지), 히어로/대시보드 블록(AI·탐색·인기), 추천 코스 섹션, 인기 코스 carousel(드래그 스크롤 유지), URL 쿼리 처리(<code>?region=</code>, <code>?login=1</code>, <code>?social_error=</code>)를 그대로 재현했다. CDN의 <code>[[ ]]</code> 구분자는 SFC 표준 <code>{{ }}</code>로 환원했다.</li>
+            <li><code>frontend/src/components/ai/AiCourseModal.vue</code>: 5단계 AI 코스 설문(지역·커스텀 시간 선택기·식사·카테고리/테마카페·동행)과 로딩 메시지 순환, <code>MEAL_OPTIONS</code>/<code>CATEGORY_OPTIONS</code>/<code>THEME_CAFE_TYPE_OPTIONS</code>/<code>PEOPLE_TYPES</code> 상수를 담았다. <code>coursesApi.generatePersonalized</code> 호출 후 완료를 emit한다.</li>
+            <li><code>frontend/src/components/course/CourseCompleteModal.vue</code>: 코스 생성 완료 모달(<code>/courses/&lt;id&gt;/</code> 링크).</li>
+            <li><code>frontend/src/components/group/GroupModal.vue</code>, <code>NewGroupModal.vue</code>, <code>FriendModal.vue</code>, <code>EnterModal.vue</code>: 그룹 목록/전환/삭제, 친구 초대, 새 그룹 생성, 초대 수락/거절, 그룹/혼자 탐색 진입을 <code>BaseModal</code> + <code>groupsApi</code>/<code>friendsApi</code>/<code>usersApi.search</code>로 재현했다.</li>
+            <li>중복 로그인/회원가입/닉네임 모달은 제거하고 전역 <code>ui.openModal('login')</code> / <code>&lt;a href="/signup/"&gt;</code>를 사용한다. CSRF/fetch 보일러플레이트는 모두 api 모듈로 대체했다. 코스 카드는 공용 <code>CourseCard.vue</code>를 재사용했다.</li>
+            <li>라우터 등록(<code>path: ''</code>, name <code>home</code>)과 Django <code>places/urls.py</code> <code>path('')</code> 플립은 오케스트레이터에 반환했다(직접 수정하지 않음).</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>39. SPA UI/UX 정리 — 모달/토스트 통일 · 공통 시간 선택기 · 그룹 멤버 보기 · 정렬 보정</h2>
+        <ul>
+            <li><strong>네이티브 alert/confirm 제거</strong>: <code>HomeView.vue</code>·<code>SearchView.vue</code>·<code>CourseDetailView.vue</code>·<code>AiCourseModal.vue</code>의 네이티브 <code>alert()</code> 32곳을 전역 토스트(<code>ui.showToast</code>)로, 선택형 <code>confirm()</code> 3곳(동선 이탈 2 + 그룹 삭제 1)을 모달로 전환했다. <code>stores/ui.js</code>에 Promise 반환 <code>confirm()</code> 액션을 추가하고, <code>components/common/ConfirmModal.vue</code>를 만들어 <code>App.vue</code>에 전역 마운트했다.</li>
+            <li><strong>BaseModal self-contained화</strong>: <code>BaseModal.vue</code>에 <code>.modal-overlay</code>/<code>.modal-content</code>/<code>.fade-in</code> scoped 스타일을 추가해 전역 CSS 로드 순서·누락과 무관하게 항상 화면 중앙 고정 오버레이로 뜨도록 했다(인기코스 저장 등 모든 BaseModal 모달이 하단에 흘러내리던 문제 예방).</li>
+            <li><strong>공통 시간 선택기 추출</strong>: <code>AiCourseModal.vue</code>의 커스텀 시간 선택 UI(오전/오후 + 시·분 컬럼)를 <code>components/common/TimePicker.vue</code>(<code>v-model</code>)로 추출해, AI 설문과 <code>SearchView.vue</code>의 "AI vs 직접" 플로우 양쪽에서 재사용했다. SearchView의 밋밋한 네이티브 <code>&lt;input type="time"&gt;</code>를 동일 디자인으로 통일했다.</li>
+            <li><strong>코스 단계 연결선/화살표</strong>: <code>CourseStep.vue</code>의 <code>.travel-indicator-row::before</code>가 무효 CSS(<code>background: dashed</code>)로 그려지지 않던 점선 연결선을 <code>border-left: dashed</code>로 고치고, 단계 사이에 방향 화살표(<code>::after</code> 삼각형)를 추가해 흐름을 강조했다.</li>
+            <li><strong>그룹 초대 어순 + 멤버 보기</strong>: <code>GroupModal.vue</code> 초대 메시지를 "보낸 사람 → 받는 사람" 순으로 바꾸고, 그룹명 클릭 시 멤버(참여중/초대중)를 보여주는 <code>GroupMembersModal.vue</code>를 추가(<code>view-members</code> emit, <code>groupsApi.members</code>)했다. 활성 그룹 전환은 별도 "선택" 버튼으로 분리했다.</li>
+            <li><strong>메인 로그인 버튼 정렬</strong>: <code>HomeView.vue</code> 헤더의 로그인/로그아웃 버튼에 남아있던 레거시 인라인 <code>margin-left: 0.75rem</code>를 제거해 우측 쏠림을 바로잡았다(간격은 <code>.user-switch-bar</code>의 <code>gap</code>으로 처리).</li>
+            <li><strong>마이페이지 숨김(per-user soft delete)</strong>: <code>Heart.is_hidden</code>·<code>Course.is_hidden</code> 필드를 추가(마이그레이션 <code>places/0005</code>, <code>courses/0005</code>)하고, 마이페이지 조회만 필터(<code>accounts/views.py user_liked_places</code>, <code>courses/views.py get_created_courses</code>에 <code>is_hidden=False</code>). 숨김 엔드포인트 <code>POST /api/places/heart/hide/</code>(<code>hide_heart</code>), <code>POST /api/courses/&lt;id&gt;/hide/</code>(<code>hide_course</code>, creator 한정)를 추가했다. 인기/추천/저장/그룹 공유 지도·코스 생성 후보에는 영향 없음(행 보존). 저장한 코스 숨김은 기존 <code>toggle_course_like</code>(unsave)로 처리. 프론트는 <code>MyPageView.vue</code> 카드에 삭제(숨김) 버튼 + <code>ui.confirm</code> + 토스트, <code>api/places.js hideHeart</code>·<code>api/courses.js hide</code>를 추가했다.</li>
+            <li><strong>정렬 보정 추가(#9)</strong>: <code>SearchView.vue</code> 헤더의 모드 태그·로그아웃·로그인 버튼에 남아있던 레거시 인라인 <code>margin-left: 0.75rem</code>(전역 <code>.user-switch-bar</code>의 <code>gap</code> 위에 덧붙어 간격이 불균등하던 문제)를 제거했다(HomeView와 동일 보정).</li>
+            <li>검증: <code>vite build</code> 통과(TimePicker/ConfirmModal/GroupMembersModal 청크 포함, 오류 0), <code>manage.py check</code> 이슈 0, Supabase 마이그레이션 적용 및 <code>is_hidden</code> 필터 쿼리 정상 실행 확인. 전 화면 육안 정렬 점검은 실행 환경에서 후속 확인 권장.</li>
         </ul>
     </div>
 
