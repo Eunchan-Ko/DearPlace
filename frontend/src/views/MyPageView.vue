@@ -92,8 +92,10 @@
         <div style="margin-top:0.75rem;" v-if="searchPerformed">
           <div v-if="searchResults.length">
             <div class="conn-row" v-for="r in searchResults" :key="'srch' + r.user.id">
-              <span class="uname"><a :href="'/' + r.user.username">{{ r.user.display_name || r.user.nickname || r.user.username }}</a></span>
-              <span style="color:var(--text-secondary);font-size:0.8rem;">{{ r.user.status }}</span>
+              <span class="uname conn-identity">
+                <a :href="'/' + r.user.username">{{ r.user.display_name || r.user.nickname || r.user.username }}</a>
+                <small class="conn-handle">@{{ r.user.username }}</small>
+              </span>
               <span class="spacer">
                 <button v-if="!r.is_friend" class="btn-mini btn-primary" @click="addFriend(r.user.nickname)" :disabled="busy">친구 추가</button>
                 <template v-else>
@@ -556,6 +558,8 @@ async function deleteCourse(c) {
 .empty { color: var(--text-secondary); padding: 1.5rem; text-align: center; background: white; border-radius: 14px; }
 .conn-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1rem; background: white; border-radius: 12px; margin-bottom: 0.6rem; }
 .conn-row .uname { font-weight: 600; }
+.conn-row .conn-identity { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.conn-row .conn-handle { font-weight: 500; font-size: 0.78rem; color: var(--text-secondary); }
 .conn-row a { color: var(--primary-color); text-decoration: none; }
 .conn-row .spacer { margin-left: auto; display: flex; gap: 0.5rem; }
 @media (max-width: 640px) {

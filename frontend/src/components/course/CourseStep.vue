@@ -210,30 +210,16 @@ defineEmits([
   position: relative;
 }
 
-/* 단계를 잇는 점선 세로 연결선 (기존 `background: dashed`는 유효하지 않은 CSS라 그려지지 않았음) */
+/* 단계를 잇는 얇은 실 느낌의 세로 연결선 — 점선/화살표 없이 단계 사이를 가늘게 잇는다 */
 .travel-indicator-row::before {
   content: '';
   position: absolute;
-  top: -0.75rem;
+  top: -0.85rem;
   left: 0;
-  bottom: -0.1rem;
+  bottom: -0.25rem;
   width: 0;
-  border-left: 2px dashed rgba(74, 154, 205, 0.4);
+  border-left: 1.5px solid rgba(74, 154, 205, 0.28);
   z-index: 1;
-}
-
-/* 연결선 끝의 방향 화살표 — 다음 단계로 이어지는 흐름을 표현 */
-.travel-indicator-row::after {
-  content: '';
-  position: absolute;
-  left: -4px;
-  bottom: -0.5rem;
-  width: 0;
-  height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 7px solid rgba(74, 154, 205, 0.55);
-  z-index: 2;
 }
 
 .travel-info-pill {

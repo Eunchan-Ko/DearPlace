@@ -107,7 +107,14 @@
           <p>내가 좋아요한 장소와 만들고 둘러본 코스를 바탕으로 취향에 맞는 코스를 골라봤어요.</p>
         </div>
       </div>
-      <div class="popular-strip">
+      <div class="popular-strip"
+           @mousedown="startStripDrag"
+           @mousemove="moveStripDrag"
+           @mouseup="endStripDrag"
+           @mouseleave="endStripDrag"
+           @touchstart.passive="startStripDrag"
+           @touchmove.passive="moveStripDrag"
+           @touchend="endStripDrag">
         <CourseCard
           v-for="c in recommendedCourses"
           :key="'rec-' + c.id"
@@ -130,14 +137,13 @@
       </div>
       <div class="popular-strip"
            v-if="popularCourses.length"
-           ref="popularStrip"
-           @mousedown="startPopularDrag"
-           @mousemove="movePopularDrag"
-           @mouseup="endPopularDrag"
-           @mouseleave="endPopularDrag"
-           @touchstart.passive="startPopularDrag"
-           @touchmove.passive="movePopularDrag"
-           @touchend="endPopularDrag">
+           @mousedown="startStripDrag"
+           @mousemove="moveStripDrag"
+           @mouseup="endStripDrag"
+           @mouseleave="endStripDrag"
+           @touchstart.passive="startStripDrag"
+           @touchmove.passive="moveStripDrag"
+           @touchend="endStripDrag">
         <CourseCard
           v-for="c in popularCourses"
           :key="c.id"
@@ -265,8 +271,7 @@ const showEnterModal = ref(false);
 const friendAddReturnModal = ref('group');
 const deletingGroupId = ref(null);
 
-const popularStrip = ref(null);
-const popularDrag = ref({ active: false, moved: false, startX: 0, scrollLeft: 0 });
+const stripDrag = ref({ active: false, moved: false, startX: 0, scrollLeft: 0, el: null });
 
 onMounted(async () => {
   // App.vue가 boot 시 fetchCurrent를 호출하지만, 최신 데이터를 위해 한 번 더(멱등).
@@ -556,37 +561,42 @@ function openCreateGroupFromEnter() {
 
 // --- 코스 상세로 이동 ---
 function viewCourse(course) {
-  if (popularDrag.value.moved) return;
+  if (stripDrag.value.moved) return;
   window.location.href = `/courses/${course.id}/?view=1`;
 }
 
-// --- 인기 코스 carousel 드래그 스크롤 ---
+// --- 코스 carousel 드래그 스크롤 (추천/인기 strip 공통) ---
+// 이벤트가 발생한 strip(event.currentTarget)을 직접 잡아 동작하므로
+// 여러 개의 strip에 동일 핸들러를 바인딩해도 각자 독립적으로 스크롤된다.
 function getPointerX(event) {
   return event.touches && event.touches.length ? event.touches[0].pageX : event.pageX;
 }
-function startPopularDrag(event) {
-  const strip = popularStrip.value;
+function startStripDrag(event) {
+  const strip = event.currentTarget;
   if (!strip) return;
-  popularDrag.value.active = true;
-  popularDrag.value.moved = false;
-  popularDrag.value.startX = getPointerX(event);
-  popularDrag.value.scrollLeft = strip.scrollLeft;
+  stripDrag.value.active = true;
+  stripDrag.value.moved = false;
+  stripDrag.value.startX = getPointerX(event);
+  stripDrag.value.scrollLeft = strip.scrollLeft;
+  stripDrag.value.el = strip;
   strip.classList.add('dragging');
 }
-function movePopularDrag(event) {
-  const strip = popularStrip.value;
-  if (!strip || !popularDrag.value.active) return;
-  const delta = getPointerX(event) - popularDrag.value.startX;
-  if (Math.abs(delta) > 4) popularDrag.value.moved = true;
-  strip.scrollLeft = popularDrag.value.scrollLeft - delta;
+function moveStripDrag(event) {
+  if (!stripDrag.value.active) return;
+  const strip = stripDrag.value.el;
+  if (!strip) return;
+  const delta = getPointerX(event) - stripDrag.value.startX;
+  if (Math.abs(delta) > 4) stripDrag.value.moved = true;
+  strip.scrollLeft = stripDrag.value.scrollLeft - delta;
 }
-function endPopularDrag() {
-  const strip = popularStrip.value;
+function endStripDrag() {
+  const strip = stripDrag.value.el;
   if (strip) strip.classList.remove('dragging');
-  if (!popularDrag.value.active) return;
-  popularDrag.value.active = false;
+  if (!stripDrag.value.active) return;
+  stripDrag.value.active = false;
+  stripDrag.value.el = null;
   setTimeout(() => {
-    popularDrag.value.moved = false;
+    stripDrag.value.moved = false;
   }, 0);
 }
 </script>

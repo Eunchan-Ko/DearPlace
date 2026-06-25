@@ -416,7 +416,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import { placesApi } from '@/api/places';
 import { coursesApi } from '@/api/courses';
@@ -506,8 +506,10 @@ const aiLoadingMessages = [
 const aiLoadingIndex = ref(0);
 let _aiLoadingTimer = null;
 
-// 카카오 지도 (반응형 추적 불필요 — 일반 변수로 보관)
-let map = ref(null);
+// 카카오 지도: 카카오 Map 인스턴스를 deep ref(reactive 프록시)로 감싸면 카카오 내부의
+// 식별자 기반 조회가 깨져 "Cannot read properties of null (reading 'b')"가 발생한다.
+// shallowRef로 보관해 :map 바인딩 반응성은 유지하면서 인스턴스 자체는 raw로 둔다.
+const map = shallowRef(null);
 let markers = [];
 let customOverlays = [];
 let _groupPollTimer = null;

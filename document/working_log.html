@@ -365,6 +365,15 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>30. 데모 데이터 시드 — 핫플(홍대·성수·해방촌) 띄우기 + 추천 검증</h2>
+        <ul>
+            <li><code>courses/management/commands/seed_demo.py</code>: 데모 시드 커맨드를 추가했다. <strong>user7~user100</strong>(비번 <code>1234</code>) 94명을 만들고, <strong>카카오 키워드 검색으로 실제 장소</strong>를 가져와(<code>search_kakao_keyword</code> + <code>get_or_create_place_from_kakao</code>, 합성 데이터 없음) 지역별 공개 코스를 생성했다 — 홍대(마포)·성수(성동)·해방촌(용산) 각 30개, 종로·강남·잠실 각 10개(신규 공개코스 119개). 핫플 장소·코스에 좋아요/저장을 집중시켜 인기/추천 상단에 노출되도록 했다(찜 +695, 코스저장 +443).</li>
+            <li><strong>벡터 관리</strong>: 새로 생긴 장소·코스를 모두 임베딩했다(장소 1251개·코스 132개 전부 임베딩 보유). GMS 일시 503으로 누락된 항목은 <code>embed_places</code>/<code>embed_courses</code> 백필로 보충.</li>
+            <li><strong>검증</strong>: 인기 코스 상위 10개가 전부 핫플, 찜 분포(홍대 272·성수 226·해방촌 167), <code>user7</code>/<code>1234</code> 로그인 후 실행 중인 서버에서 <code>GET /api/courses/recommended/</code>가 핫플 코스 6건을 반환함을 확인했다.</li>
+        </ul>
+    </div>
+
     <div class="backlog">
         <h1>추후 개발 할 일 (Backlog)</h1>
         <p>당장 구현하지는 않지만, 이후 개선을 위해 기록해 두는 항목들입니다.</p>
@@ -580,6 +589,26 @@
             <li><strong>마이페이지 숨김(per-user soft delete)</strong>: <code>Heart.is_hidden</code>·<code>Course.is_hidden</code> 필드를 추가(마이그레이션 <code>places/0005</code>, <code>courses/0005</code>)하고, 마이페이지 조회만 필터(<code>accounts/views.py user_liked_places</code>, <code>courses/views.py get_created_courses</code>에 <code>is_hidden=False</code>). 숨김 엔드포인트 <code>POST /api/places/heart/hide/</code>(<code>hide_heart</code>), <code>POST /api/courses/&lt;id&gt;/hide/</code>(<code>hide_course</code>, creator 한정)를 추가했다. 인기/추천/저장/그룹 공유 지도·코스 생성 후보에는 영향 없음(행 보존). 저장한 코스 숨김은 기존 <code>toggle_course_like</code>(unsave)로 처리. 프론트는 <code>MyPageView.vue</code> 카드에 삭제(숨김) 버튼 + <code>ui.confirm</code> + 토스트, <code>api/places.js hideHeart</code>·<code>api/courses.js hide</code>를 추가했다.</li>
             <li><strong>정렬 보정 추가(#9)</strong>: <code>SearchView.vue</code> 헤더의 모드 태그·로그아웃·로그인 버튼에 남아있던 레거시 인라인 <code>margin-left: 0.75rem</code>(전역 <code>.user-switch-bar</code>의 <code>gap</code> 위에 덧붙어 간격이 불균등하던 문제)를 제거했다(HomeView와 동일 보정).</li>
             <li>검증: <code>vite build</code> 통과(TimePicker/ConfirmModal/GroupMembersModal 청크 포함, 오류 0), <code>manage.py check</code> 이슈 0, Supabase 마이그레이션 적용 및 <code>is_hidden</code> 필터 쿼리 정상 실행 확인. 전 화면 육안 정렬 점검은 실행 환경에서 후속 확인 권장.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>40. SPA 버그 수정 — 추천 코스 드래그 · 타임라인 연결선 · 카카오 지도 로딩 오류</h2>
+        <ul>
+            <li><strong>카카오 지도 로딩 실패 수정(핵심)</strong>: <code>SearchView.vue</code>에서 카카오 <code>Map</code> 인스턴스를 <code>ref()</code>(deep reactive)로 보관하던 것이 원인. Vue가 인스턴스를 reactive 프록시로 감싸면 카카오 SDK 내부의 식별자 기반 조회가 깨져 <code>지도 탐색 중 "Cannot read properties of null (reading 'b')"</code>가 반복 발생하고 지도가 로드되지 않았다. 정상 동작하던 <code>CourseDetailView.vue</code>는 일반 변수(raw)로 보관 중이라는 점이 결정적 단서였다(코드 위 주석도 "일반 변수로 보관" 의도였으나 실제론 <code>ref</code>). <code>:map</code> 바인딩 반응성은 유지하되 인스턴스는 raw로 두도록 <code>shallowRef(null)</code>로 변경했다.</li>
+            <li><strong>"나를 위한 추천 코스" 좌우 드래그</strong>: <code>HomeView.vue</code>에서 공개 인기 코스 strip에만 있던 드래그 스크롤 핸들러를 추천 코스 strip에도 적용했다. 단일 <code>ref</code>(<code>popularStrip</code>)에 묶여 있던 드래그 로직을 <code>event.currentTarget</code> 기반의 공통 핸들러(<code>startStripDrag</code>/<code>moveStripDrag</code>/<code>endStripDrag</code>)로 일반화해 두 strip이 각자 독립적으로 잡고 스크롤되도록 했다.</li>
+            <li><strong>코스 단계 연결선을 "얇은 실"로</strong>: <code>CourseStep.vue</code>의 단계 사이 연결선이 점선(<code>2px dashed</code>) + 떨어진 삼각형 화살표(<code>::after</code>)라 어색하게 끊겨 보이던 것을, 화살표를 제거하고 가는 실선(<code>1.5px solid rgba(74,154,205,0.28)</code>)으로 단순화해 단계를 가늘게 잇는 느낌으로 바꿨다(이전 #39에서 추가했던 방향 화살표 회수).</li>
+            <li>검증: 실행 중인 Vite dev 서버(:5173)에서 변경 3개 SFC의 변환 모듈을 직접 요청해 컴파일 오류 0(HTTP 200) 확인, <code>shallowRef</code>·<code>startStripDrag</code> 반영 및 <code>::after</code> 화살표 규칙 제거 확인. 카카오 지도 동작 육안 확인은 도메인 등록된 <code>:8000</code> 환경에서 후속 점검 권장.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>41. 마이페이지 친구 검색 결과에 아이디(@username) 노출</h2>
+        <ul>
+            <li><strong>증상</strong>: 친구 추가 모달(<code>FriendModal.vue</code>)에서는 닉네임 일부 검색 결과에 아이디(<code>@username</code>)가 함께 노출되는데, 마이페이지(<code>MyPageView.vue</code>)의 친구 검색 결과에는 아이디가 보이지 않아 같은 닉네임을 가진 사용자를 구분하기 어렵고 "부분 검색이 안 되는 것처럼" 느껴졌다.</li>
+            <li><strong>원인 분석</strong>: 두 화면 모두 동일한 <code>usersApi.search(q)</code> → <code>GET /api/users/search/</code>(<code>accounts/views.py user_search</code>, <code>nickname__icontains</code>)를 호출하므로 부분 검색은 백엔드에서 이미 양쪽 동일하게 동작한다(1글자 조각으로도 다건 매칭 확인). 실제 차이는 결과 행 마크업뿐 — 모달은 이름 + <code>@username</code>을 보여주지만, 마이페이지는 <code>@username</code> 대신 <code>r.user.status</code>를 표시하고 있었다.</li>
+            <li><strong>수정</strong>: <code>MyPageView.vue</code> 검색 결과 행을 모달과 동일하게 이름(굵게) + <code>@username</code>(작게, 흐린색) 2단 구성으로 바꿨다(<code>.conn-identity</code>/<code>.conn-handle</code> scoped 스타일 추가). 검색 호출·부분 매칭은 기존 공용 엔드포인트를 그대로 사용한다.</li>
+            <li>검증: Vite dev 서버(:5173)에서 <code>MyPageView.vue</code> 변환 모듈 HTTP 200·컴파일 오류 0, <code>conn-handle</code> 반영 확인. 백엔드 <code>nickname__icontains</code> 부분 검색이 다건 반환됨을 Django 셸로 확인.</li>
         </ul>
     </div>
 
