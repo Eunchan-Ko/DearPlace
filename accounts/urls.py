@@ -1,10 +1,12 @@
 from django.urls import path
+from dearplace.views import spa_view
 from . import views
 
 app_name = 'accounts'
 
 urlpatterns = [
-    path('signup/', views.signup_page, name='signup_page'),
+    # SPA로 이식 완료 → Django는 SPA 셸을 서빙 (기존 signup_page 템플릿 은퇴)
+    path('signup/', spa_view, name='signup_page'),
     path('api/users/current/', views.current_user, name='current_user'),
     path('api/users/login/', views.login_view, name='login'),
     path('api/users/logout/', views.logout_view, name='logout'),

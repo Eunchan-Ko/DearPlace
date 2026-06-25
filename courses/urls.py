@@ -1,11 +1,15 @@
 from django.urls import path
+from dearplace.views import spa_view
 from . import views
 
 app_name = 'courses'
 
+# (SPA 이식: popular-courses, course detail 모두 spa_view 서빙)
 urlpatterns = [
-    path('popular-courses/', views.popular_courses_page, name='popular_courses_page'),
-    path('courses/<int:course_id>/', views.course_detail_page, name='course_detail_page'),
+    # SPA로 이식 완료 → Django는 빌드된 SPA 셸을 서빙 (기존 popular_courses_page 템플릿 은퇴)
+    path('popular-courses/', spa_view, name='popular_courses_page'),
+    # SPA로 이식 완료 → SPA 셸 서빙 (course_detail_page 템플릿 은퇴)
+    path('courses/<int:course_id>/', spa_view, name='course_detail_page'),
     
     # API endpoints
     path('api/courses/popular/', views.get_popular_courses, name='get_popular_courses'),

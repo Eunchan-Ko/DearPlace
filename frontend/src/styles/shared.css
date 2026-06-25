@@ -1,0 +1,120 @@
+/*
+ * 앱 전역에서 공유되는 폼/모달 스타일.
+ * 원래 places/static/places/css/landing.css 에 흩어져 여러 페이지가 의존하던 규칙을
+ * 한 곳으로 모은 것. (페이지별 카드/레이아웃 스타일은 각 컴포넌트 scoped 로 이동)
+ */
+
+/* Subtitle */
+.subtitle {
+    font-size: 1.02rem;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    margin-bottom: 2rem;
+}
+
+.subtitle-emphasis {
+    display: inline-block;
+    margin-bottom: 0.22rem;
+    color: #1f2933;
+    font-size: 1.12rem;
+    font-weight: 900;
+}
+
+/* Form inputs */
+.input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.input-group label {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #4a5568;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.input-icon {
+    width: 1.1rem;
+    height: 1.1rem;
+    color: var(--accent-color);
+}
+
+.input-group input {
+    width: 100%;
+    padding: 1.1rem 1.25rem;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: var(--border-radius-md);
+    background: rgba(255, 255, 255, 0.7);
+    font-size: 1.05rem;
+    color: var(--text-primary);
+    transition: all 0.3s ease;
+    font-family: inherit;
+}
+
+.input-group input:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 4px rgba(255, 230, 234, 0.22);
+}
+
+/* Modal */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(45, 55, 72, 0.4);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.modal-content {
+    background: white;
+    border-radius: var(--border-radius-lg);
+    padding: 2.25rem;
+    width: 90%;
+    max-width: 440px;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    position: relative;
+}
+
+.modal-title {
+    font-size: 1.6rem;
+    font-weight: 800;
+    margin-bottom: 0.75rem;
+    color: var(--text-primary);
+}
+
+.modal-desc {
+    font-size: 1rem;
+    color: var(--text-secondary);
+    margin-bottom: 1.5rem;
+    line-height: 1.5;
+}
+
+.modal-content .input-group label {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-bottom: 0.6rem;
+}
+
+.modal-content .input-group input {
+    font-size: 1.1rem;
+    padding: 1.2rem 1.4rem;
+}
+
+.modal-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}

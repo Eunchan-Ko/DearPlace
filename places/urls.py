@@ -1,12 +1,13 @@
 from django.urls import path
+from dearplace.views import spa_view
 from . import views
 
 app_name = 'places'
 
 urlpatterns = [
-    # Pages
-    path('', views.landing_page, name='landing'),
-    path('search/', views.search_page, name='search'),
+    # Pages — SPA로 이식 완료 → SPA 셸 서빙 (landing_page / search_page 템플릿 은퇴)
+    path('', spa_view, name='landing'),
+    path('search/', spa_view, name='search'),
     
     # APIs
     path('api/places/', views.getPlaces, name='get_places'),

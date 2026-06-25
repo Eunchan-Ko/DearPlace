@@ -20,6 +20,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 
 from accounts import views as accounts_views
+from dearplace.views import spa_view
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -28,8 +29,9 @@ urlpatterns = [
     path('', include('places.urls')),
     path('', include('groups.urls')),
 
-    # 캐치올: domain.com/<username> 마이페이지. 다른 모든 라우트보다 뒤에 두어야 함.
-    path('<str:username>/', accounts_views.mypage_page, name='mypage'),
+    # 캐치올: domain.com/<username> 마이페이지. SPA로 이식 완료 → SPA 셸 서빙.
+    # 다른 모든 라우트보다 뒤에 두어야 함 (단일 세그먼트만 매칭).
+    path('<str:username>/', spa_view, name='mypage'),
 ]
 
 if settings.DEBUG:
