@@ -89,7 +89,13 @@
             >{{ cat }}</button>
           </div>
 
-          <div class="ai-next-list" v-if="nextSuggestions.length">
+          <!-- 추천 로딩 바 (요청이 수 초 걸리므로 진행 중임을 분명히 보여준다) -->
+          <div class="ai-next-loading" v-if="recommending" aria-live="polite">
+            <div class="ai-next-progress"><span class="ai-next-progress-bar"></span></div>
+            <p class="ai-next-loading-text">AI가 어울리는 다음 장소를 찾고 있어요…</p>
+          </div>
+
+          <div class="ai-next-list" v-if="nextSuggestions.length && !recommending">
             <div class="ai-next-card" v-for="s in nextSuggestions" :key="s.place.id">
               <div class="ai-next-info">
                 <span class="ai-next-cat">{{ s.place.category }}</span>
@@ -1000,6 +1006,46 @@ onBeforeUnmount(() => {
 .ai-next-chip:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.ai-next-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.95rem;
+}
+
+.ai-next-progress {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(74, 154, 205, 0.12);
+  overflow: hidden;
+}
+
+.ai-next-progress-bar {
+  position: absolute;
+  top: 0;
+  left: -40%;
+  height: 100%;
+  width: 40%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(74, 154, 205, 0.35), var(--accent-color));
+  animation: ai-next-indeterminate 1.1s ease-in-out infinite;
+}
+
+@keyframes ai-next-indeterminate {
+  0% { left: -40%; }
+  100% { left: 100%; }
+}
+
+.ai-next-loading-text {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-secondary);
 }
 
 .ai-next-list {

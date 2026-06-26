@@ -451,6 +451,16 @@ def _coarse_category(text):
     return None
 
 
+# 사용자가 '다음 장소' 종류를 카페/식당 계열로 고른 경우, 카카오가 카페를
+# "음식점 > 카페"로 분류해 '맛집' 검색·찜 후보에 섞여 들어오는 것을 막기 위한 매핑.
+# _coarse_category는 '카페'를 '맛집'보다 먼저 검사하므로 카페↔식당 구분은 신뢰할 수 있다.
+# 반면 바/술집은 "음식점 > 술집"이라 '맛집'으로 잡히는 한계가 있어 엄격 필터 대상에서 제외한다.
+STRICT_NEXT_CATEGORY_COARSE = {
+    '맛집': '맛집', '음식점': '맛집', '식당': '맛집',
+    '카페': '카페', '디저트': '카페',
+}
+
+
 def _has_coords(p):
     return p is not None and p.lattitude is not None and p.longtitude is not None
 
@@ -896,6 +906,21 @@ def recommend_next_place(request):
             if _doc_is_visitable(doc):
                 add_candidate(get_or_create_place_from_kakao(doc))
 
+    # 5.5) 사용자가 카페/식당 계열 종류를 지정했다면, 실제 분류가 충돌하는 후보를 제거한다.
+    #      카카오가 카페를 "음식점 > 카페"로 분류해 '맛집' 후보(검색·찜)에 섞이는 탓에
+    #      카페가 식당으로(또는 식당이 카페로) 추천되던 문제를 차단한다.
+    #      분류 불명(None)·바/술집·명소 등은 보존하고, 카페↔식당 충돌만 엄격히 제거한다.
+    expected_coarse = STRICT_NEXT_CATEGORY_COARSE.get(desired_category)
+    if expected_coarse:
+        for pid in list(candidates_by_id.keys()):
+            p = candidates_by_id[pid]
+            # 카페↔식당 구분은 권위 있는 카카오 카테고리(예: '카페'/'음식점')로만 판단한다.
+            # 상호명(예: '○○브런치', '팥빙수 맛집')에 섞인 카페 토큰 때문에 정상 식당이
+            # 잘못 제외되지 않도록 이름은 분류에 넣지 않는다.
+            coarse = _coarse_category(p.category)
+            if coarse in ('카페', '맛집') and coarse != expected_coarse:
+                candidates_by_id.pop(pid)
+
     # 6) 평점 필터(미조회 None은 유지)
     for pid in list(candidates_by_id.keys()):
         rating = candidates_by_id[pid].rating_avg
@@ -1090,6 +1115,27 @@ def generate_course_personalized(request):
                 continue
             matched = [s for s in required_slots if s not in MEAL_DEFS and s in (place.category or '')]
             add_candidate(place, matched[0] if matched else required_slots[0])
+
+    # 2.4) 카페↔식당 슬롯 정정 — 카카오가 카페를 "음식점 > 카페"로 분류하는 탓에 '맛집'
+    #      검색 결과에 카페가 섞여, 카페가 식사(맛집) 슬롯을 채워 식당처럼 추천되던 문제를 막는다.
+    #      권위 있는 카카오 카테고리(p.category)로만 판단하고 충돌하는 슬롯 라벨만 제거한다.
+    #      (상호명은 노이즈가 많아 분류에 쓰지 않는다. 사용자가 직접 고른 장소는 정정 제외.)
+    meal_slots = {s for s, d in MEAL_DEFS.items() if d['term'] == '맛집'} | {'맛집'}
+    selected_ids = {p.id for p in selected_places if p}
+    for pid in list(candidates_by_id.keys()):
+        if pid in selected_ids:
+            continue
+        coarse = _coarse_category(candidates_by_id[pid].category)
+        labels = candidate_slots.get(pid, set())
+        if coarse == '카페':
+            labels = labels - meal_slots        # 카페가 식사(맛집) 슬롯을 채우지 못하게
+        elif coarse == '맛집':
+            labels = labels - {'카페'}           # 식당이 카페 슬롯을 채우지 못하게
+        if labels:
+            candidate_slots[pid] = labels
+        else:
+            candidates_by_id.pop(pid)
+            candidate_slots.pop(pid, None)
 
     # 2.5) 평점 필터: 이미 조회된 평점이 MIN_RATING 미만이면 제외 (미조회 None은 유지)
     for pid in list(candidates_by_id.keys()):
