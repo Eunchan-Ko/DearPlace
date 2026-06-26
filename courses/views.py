@@ -503,6 +503,19 @@ def _slot_to_coarse(slot):
     return _SLOT_COARSE_MAP.get(slot)
 
 
+# 술집/주점 등 음주 업소 — 코스에서 '저녁' 시간대로 배치해 낮술 동선을 막는다.
+# 카카오 카테고리가 "음식점 > 술집 > ..."이라 _coarse_category가 '맛집'으로 잡는 한계를 보완한다.
+# 오탐을 줄이려 '바'·'와인'·'맥주' 같은 모호한 단어는 빼고 구체적 키워드만 쓴다(이름+카테고리 검사).
+_BAR_KEYWORDS = ('술집', '주점', '호프', '포차', '포장마차', '이자카야', '와인바', '칵테일바', '펍')
+
+
+def _is_bar_place(place):
+    if not place:
+        return False
+    text = f"{getattr(place, 'name', '') or ''} {getattr(place, 'category', '') or ''}"
+    return any(kw in text for kw in _BAR_KEYWORDS)
+
+
 def _slot_score(labels):
     """장소가 채우는 슬롯들 중 가장 이른 시간대를 정렬 키로 사용."""
     scores = []
@@ -578,8 +591,11 @@ def _build_course_places(pref_ids, candidates_by_id, candidate_slots, required_s
         if any_p:
             chosen.append(any_p)
 
-    # 4) 하루 시간 흐름대로 정렬
-    chosen.sort(key=lambda p: _slot_score(candidate_slots.get(p.id, set())))
+    # 4) 하루 시간 흐름대로 정렬 (술집/주점은 슬롯과 무관하게 저녁 이후로 — 낮술 방지)
+    def _daypart(p):
+        base = _slot_score(candidate_slots.get(p.id, set()))
+        return max(base, CATEGORY_DAYPART['바/술집']) if _is_bar_place(p) else base
+    chosen.sort(key=_daypart)
     return chosen
 
 
@@ -1093,6 +1109,10 @@ def generate_course_personalized(request):
     # 사용자가 직접 고른 '오늘의 픽'은 최우선 후보로 유지하며, 아래(_build_course_places)에서
     # 코스에 반드시 포함된다. 실제 분류에 맞는 슬롯에 태깅한다(맞는 슬롯이 없으면 첫 슬롯).
     for place in selected_places:
+        # 술집/주점 픽은 '바/술집' 슬롯으로 태깅 — 식사 슬롯을 차지하지 않게 하고 저녁 동선으로 보낸다.
+        if _is_bar_place(place):
+            add_candidate(place, '바/술집')
+            continue
         coarse = _coarse_category(place.category)
         slot = next((s for s in required_slots if _slot_to_coarse(s) == coarse), required_slots[0])
         add_candidate(place, slot)
