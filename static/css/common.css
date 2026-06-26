@@ -43,9 +43,10 @@ body {
     flex-direction: column;
 }
 
-/* Ambient Background Glows */
+/* Ambient Background Glows — viewport-fixed so the animation never changes
+   document scroll height (avoids the page "creeping" at the very bottom). */
 .bg-glow {
-    position: absolute;
+    position: fixed;
     border-radius: 50%;
     filter: blur(120px);
     z-index: -1;
