@@ -5,6 +5,7 @@ import requests      # 외부 API(Google Maps 등) 호출을 위해 필요
 from django.shortcuts import render
 from django.conf import settings
 from django.db.models import Count
+from django.core.paginator import Paginator
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
@@ -14,7 +15,7 @@ from dotenv import load_dotenv
 # from openai import OpenAI 
 
 from .models import Course, CourseDetail, Review, CourseView
-from .serializers import CourseSerializer, ReviewSerializer
+from .serializers import CourseSerializer, CourseCardSerializer, ReviewSerializer
 from .embeddings import queue_course_embedding
 from .recommend import recommend_courses
 from places.models import Place, Theme, Heart
@@ -97,20 +98,76 @@ def get_course_detail(request, course_id):
     return Response(data)
 
 
+def _popular_context(user, courses):
+    """카드 직렬화 컨텍스트. 내가 저장한 코스 id를 한 번의 쿼리로 모아
+    is_liked 계산의 코스별 N+1(.exists())을 제거한다."""
+    liked_ids = set()
+    if user and courses:
+        liked_ids = set(
+            Course.objects.filter(
+                id__in=[c.id for c in courses], saved_by=user
+            ).values_list('id', flat=True)
+        )
+    return {'user': user, 'liked_ids': liked_ids}
+
+
 # 2.5 Get Popular Courses API [NEW]
 @api_view(['GET'])
 def get_popular_courses(request):
+    """공개 코스를 좋아요 많은 순으로 반환.
+
+    - ``?page=N`` 이 있으면 페이지네이션 응답({results, count, has_next, ...}) — 전체보기 페이지용.
+    - 없으면 기존처럼 ``?limit=`` 기반 배열 — 홈 strip 하위호환.
+
+    어느 경로든 details/creator는 prefetch/select_related로, like_count는 annotate로,
+    is_liked는 단일 쿼리 집합으로 계산해 코스 수에 비례하던 N+1을 없앤다.
+    카드에 불필요한 reviews는 경량 CourseCardSerializer에서 아예 제외한다."""
     user = get_current_user(request)
+
+    base_qs = (
+        Course.objects.filter(is_public=True)
+        .annotate(like_total=Count('saved_by'))
+        .select_related('creator')
+        .prefetch_related('details__place')
+        .order_by('-like_total', '-id')
+    )
+
+    page_param = request.GET.get('page')
+    if page_param is not None:
+        try:
+            page_num = max(1, int(page_param))
+        except (TypeError, ValueError):
+            page_num = 1
+        try:
+            page_size = int(request.GET.get('page_size', '12'))
+        except (TypeError, ValueError):
+            page_size = 12
+        page_size = max(1, min(page_size, 48))
+
+        paginator = Paginator(base_qs, page_size)
+        page_obj = paginator.get_page(page_num)
+        courses = list(page_obj.object_list)
+        serializer = CourseCardSerializer(
+            courses, many=True, context=_popular_context(user, courses)
+        )
+        return Response({
+            'results': serializer.data,
+            'count': paginator.count,
+            'page': page_obj.number,
+            'page_size': page_size,
+            'num_pages': paginator.num_pages,
+            'has_next': page_obj.has_next(),
+            'has_previous': page_obj.has_previous(),
+        })
+
     try:
         limit = int(request.GET.get('limit', '5'))
     except (TypeError, ValueError):
         limit = 5
-    courses = Course.objects.filter(is_public=True).annotate(
-        like_total=Count('saved_by')
-    ).order_by('-like_total', '-id')
-    if limit > 0:
-        courses = courses[:limit]
-    serializer = CourseSerializer(courses, many=True, context={'user': user})
+    courses = list(base_qs[:limit] if limit > 0 else base_qs)
+    serializer = CourseCardSerializer(
+        courses, many=True, context=_popular_context(user, courses)
+    )
     return Response(serializer.data)
 
 

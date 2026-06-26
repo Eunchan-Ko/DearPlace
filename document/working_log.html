@@ -612,5 +612,16 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>42. 인기 코스 전체보기 페이지네이션 + N+1 제거 (10초 → 0.3초)</h2>
+        <ul>
+            <li><strong>증상</strong>: <code>/popular-courses/</code>가 약 10초씩 걸렸다. 원인은 <code>get_popular_courses</code>가 <code>limit=0</code>으로 <em>공개 코스 전체</em>(121개)를 <code>CourseSerializer</code>로 직렬화하면서, 코스마다 (1) <code>details</code>+장소, (2) <code>reviews</code>, (3) <code>saved_by.count()</code>, (4) <code>saved_by.exists()</code>를 각각 쿼리하는 N+1(코스당 4쿼리 → 수백 쿼리)이 발생한 것.</li>
+            <li><strong>경량 카드 직렬화기</strong>: <code>courses/serializers.py</code>에 <code>CourseCardSerializer</code>를 추가했다. 상세 전용인 <code>reviews</code>를 제외하고 카드 미니맵/카운트에 필요한 <code>details</code>만 내보낸다. <code>like_count</code>는 뷰의 <code>annotate(like_total)</code> 값을, <code>is_liked</code>는 컨텍스트의 <code>liked_ids</code> 집합(단일 쿼리)으로 계산해 코스별 COUNT/EXISTS 쿼리를 없앴다.</li>
+            <li><strong>쿼리 최적화 + 페이지네이션</strong>: <code>get_popular_courses</code>를 <code>select_related('creator')</code> + <code>prefetch_related('details__place')</code> + <code>annotate(like_total)</code> 기반으로 다시 썼다. <code>?page=N&amp;page_size=12</code>가 오면 <code>Paginator</code>로 <code>{results, count, page, num_pages, has_next, ...}</code>를 반환(전체보기용), 없으면 기존 <code>?limit=</code> 배열을 그대로 반환(홈 strip 하위호환)한다. <code>liked_ids</code>는 직렬화 대상 코스에 한해 한 번의 쿼리로 모은다(<code>_popular_context</code>).</li>
+            <li><strong>프론트 '더보기' 로드</strong>: <code>api/courses.js</code>에 <code>popularPaged(page, pageSize)</code>를 추가하고, <code>PopularCoursesView.vue</code>를 페이지 누적(append) 방식으로 변경했다. 첫 진입 시 1페이지(12개)만 불러오고, <code>has_next</code>일 때 '더보기' 버튼으로 다음 페이지를 이어 붙인다(표시 개수/전체 개수 안내 포함).</li>
+            <li>검증: <code>manage.py check</code> 이슈 0. 실측 — 페이지 응답(12개) <strong>~0.31s</strong>, 전체(121개)도 <strong>~0.47s</strong>(이전 ~10초 대비). 응답 형태(results/count/has_next), <code>reviews</code> 제외, <code>details</code> 좌표 포함 확인. 홈 strip(<code>?limit=5</code>)은 여전히 배열 반환. <code>PopularCoursesView.vue</code>/<code>courses.js</code> Vite 변환 HTTP 200·오류 0.</li>
+        </ul>
+    </div>
+
 </body>
 </html>

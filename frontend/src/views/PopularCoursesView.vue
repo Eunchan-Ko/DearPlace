@@ -21,7 +21,20 @@
           @toggle-like="toggleCourseLike"
         />
       </div>
+      <div class="popular-loading" v-else-if="loading">불러오는 중…</div>
       <div class="empty-popular-strip" v-else>아직 공개된 코스가 없습니다.</div>
+
+      <div class="popular-page-foot" v-if="popularCourses.length">
+        <button
+          v-if="hasNext"
+          class="load-more-btn"
+          @click="loadMore"
+          :disabled="loading"
+        >
+          {{ loading ? '불러오는 중…' : '더보기' }}
+        </button>
+        <p class="popular-count">{{ popularCourses.length }}개 표시 · 전체 {{ total }}개</p>
+      </div>
     </section>
   </main>
 </template>
@@ -37,14 +50,29 @@ import { useUiStore } from '@/stores/ui';
 const auth = useAuthStore();
 const ui = useUiStore();
 const popularCourses = ref([]);
+const page = ref(0);
+const hasNext = ref(false);
+const loading = ref(false);
+const total = ref(0);
+const PAGE_SIZE = 12;
 
-onMounted(fetchPopularCourses);
+onMounted(loadMore);
 
-async function fetchPopularCourses() {
+async function loadMore() {
+  // 이미 로딩 중이거나 다음 페이지가 없으면(첫 로드는 page 0이라 예외) 중단
+  if (loading.value || (page.value > 0 && !hasNext.value)) return;
+  loading.value = true;
   try {
-    popularCourses.value = await coursesApi.popular(0);
+    const data = await coursesApi.popularPaged(page.value + 1, PAGE_SIZE);
+    popularCourses.value.push(...(data.results || []));
+    page.value = data.page;
+    hasNext.value = data.has_next;
+    total.value = data.count;
   } catch (e) {
     console.error('인기 코스 로드 실패:', e);
+    ui.showToast('인기 코스를 불러오지 못했습니다.');
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -101,5 +129,45 @@ async function toggleCourseLike(course) {
   background: rgba(255, 255, 255, 0.62);
   color: var(--text-secondary);
   text-align: center;
+}
+.popular-loading {
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+.popular-page-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+}
+.load-more-btn {
+  padding: 0.75rem 2.25rem;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 111, 134, 0.28);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--accent-color);
+  font-weight: 800;
+  font-size: 0.95rem;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(230, 126, 148, 0.08);
+  transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.load-more-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(230, 126, 148, 0.14);
+}
+.load-more-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.popular-count {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: 700;
 }
 </style>
