@@ -514,11 +514,12 @@ def _slot_score(labels):
     return min(scores) if scores else DEFAULT_DAYPART
 
 
-def _build_course_places(pref_ids, candidates_by_id, candidate_slots, required_slots):
+def _build_course_places(pref_ids, candidates_by_id, candidate_slots, required_slots, selected_place_ids=None):
     """
     LLM이 제안한 순서(pref_ids, 이미 유효성 검증됨)를 우선 사용하되,
     요청된 모든 슬롯이 빠짐없이 채워지도록 후보에서 보강한다.
     연속 장소는 가능하면 도보 20분 이내로 유지한다.
+    사용자가 직접 고른 '오늘의 픽'(selected_place_ids)은 거리 제약과 무관하게 반드시 포함한다.
     반환: 시간대 순으로 정렬된 Place 리스트. (절대 후보 밖의 장소를 만들지 않음)
     """
     chosen = []
@@ -530,6 +531,14 @@ def _build_course_places(pref_ids, candidates_by_id, candidate_slots, required_s
             return True
         m = _walk_minutes(prev, p)
         return m is None or m <= WALK_LIMIT_MIN
+
+    # 0) 사용자가 직접 고른 '오늘의 픽'은 무조건 코스에 포함한다(거리 제약 무시).
+    for pid in (selected_place_ids or []):
+        p = candidates_by_id.get(pid)
+        if p and pid not in chosen_ids:
+            chosen.append(p)
+            chosen_ids.add(pid)
+            covered |= candidate_slots.get(pid, set())
 
     # 1) LLM 선호 순서로 시드
     for pid in pref_ids:
@@ -610,6 +619,7 @@ def call_ai_for_course(region, required_slots, places_data, people_type='', meet
 
 규칙:
 - 반드시 위 목록에 존재하는 place_id만 사용하세요. 목록에 없는 id는 절대 생성하지 마세요.
+- "is_pick"가 true인 장소는 사용자가 직접 고른 '오늘의 픽'입니다. 오늘의 픽은 반드시 코스에 포함하세요(여러 개면 가능한 한 모두, 최소 한 곳은 꼭). 오늘의 픽은 같은 카테고리 중복 제한보다 우선합니다.
 - 각 장소의 "slots"는 그 장소가 채울 수 있는 구성요소 목록입니다. 장소는 반드시 자신의 "slots" 안에 있는 구성요소로만 쓰고, "slots"에 없는 구성요소 자리에는 절대 넣지 마세요. (예: "slots"가 ["카페"]뿐인 장소를 '맛집'이나 '공원' 자리에 쓰지 마세요.)
 - "포함해야 할 구성요소"를 각각 정확히 한 곳씩만 채우세요. 같은 구성요소나 같은 종류의 장소를 두 곳 이상 넣지 마세요. 특히 카페(카카오 분류 "음식점 > 카페")는 코스 전체에서 '카페' 한 곳만 허용되며, 카페를 두 곳 넣는 것은 금지입니다.
 - 한 장소는 하나의 구성요소만 담당합니다. 식사 구성요소가 여러 개면(예: 점심·저녁) 서로 다른 식당을 각각 배치하세요.
@@ -1080,9 +1090,12 @@ def generate_course_personalized(request):
         candidates_by_id[place.id] = place
         candidate_slots.setdefault(place.id, set()).add(label)
 
-    # 지도에서 사용자가 직접 선택한 장소는 최우선 후보로 유지한다.
+    # 사용자가 직접 고른 '오늘의 픽'은 최우선 후보로 유지하며, 아래(_build_course_places)에서
+    # 코스에 반드시 포함된다. 실제 분류에 맞는 슬롯에 태깅한다(맞는 슬롯이 없으면 첫 슬롯).
     for place in selected_places:
-        add_candidate(place, required_slots[0])
+        coarse = _coarse_category(place.category)
+        slot = next((s for s in required_slots if _slot_to_coarse(s) == coarse), required_slots[0])
+        add_candidate(place, slot)
 
     # 1) 카카오 키워드 검색으로 실제 장소 확보 (배달/포장 전문 업소는 제외).
     #    동일 검색어(예: 여러 식사 → '맛집')는 한 번만 호출하고 결과를 해당 슬롯들에 공유한다.
@@ -1158,8 +1171,11 @@ def generate_course_personalized(request):
             candidates_by_id.pop(pid)
             candidate_slots.pop(pid, None)
 
-    # 2.5) 평점 필터: 이미 조회된 평점이 MIN_RATING 미만이면 제외 (미조회 None은 유지)
+    # 2.5) 평점 필터: 이미 조회된 평점이 MIN_RATING 미만이면 제외 (미조회 None은 유지).
+    #      단, 사용자가 직접 고른 '오늘의 픽'은 평점과 무관하게 항상 유지한다.
     for pid in list(candidates_by_id.keys()):
+        if pid in selected_ids:
+            continue
         rating = candidates_by_id[pid].rating_avg
         if rating is not None and rating < MIN_RATING:
             candidates_by_id.pop(pid)
@@ -1188,6 +1204,7 @@ def generate_course_personalized(request):
             "lng": float(p.longtitude) if p.longtitude is not None else None,
             "rating": p.rating_avg,
             "slots": sorted(candidate_slots.get(pid, [])),
+            "is_pick": pid in selected_ids,
         })
 
     # 5) LLM 호출 (실패해도 결정론적 폴백으로 진행)
@@ -1232,8 +1249,11 @@ def generate_course_personalized(request):
             if coarse is not None:
                 coarse_used[coarse] += 1
 
-    # 7) 최종 코스 구성 (LLM 선호 + 결정론적 슬롯 보강/동선)
-    final_places = _build_course_places(pref_ids, candidates_by_id, candidate_slots, required_slots)
+    # 7) 최종 코스 구성 (오늘의 픽 강제 포함 + LLM 선호 + 결정론적 슬롯 보강/동선)
+    final_places = _build_course_places(
+        pref_ids, candidates_by_id, candidate_slots, required_slots,
+        selected_place_ids=[p.id for p in selected_places],
+    )
     if not final_places:
         return Response({"error": "코스를 구성하지 못했습니다."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 

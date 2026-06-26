@@ -656,5 +656,15 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>46. AI 코스 생성에 '오늘의 픽'(직접 고른 장소) 반드시 포함</h2>
+        <ul>
+            <li><strong>증상</strong>: 검색→오늘의 픽 선택 후 AI 코스를 만들면 직접 고른 장소가 한 곳도 코스에 들어가지 않는 경우가 있었다.</li>
+            <li><strong>원인</strong>: <code>generate_course_personalized</code>에서 오늘의 픽(<code>liked_places</code>→<code>selected_places</code>)을 그냥 '후보'로만 추가(<code>required_slots[0]</code> 라벨)했을 뿐, 강제 포함 장치가 없었다. <code>_build_course_places</code>의 슬롯 보강은 후보들을 도보거리·평점 순으로 정렬해 <em>한 곳만</em> 뽑으므로, 더 가깝거나 평점 높은 다른 후보에 밀려 픽이 빠질 수 있었다. 게다가 평점 필터(2.5)가 픽까지 떨어뜨릴 수 있었다.</li>
+            <li><strong>수정</strong>: (1) <code>_build_course_places</code>에 <code>selected_place_ids</code>를 받아 <em>거리 제약과 무관하게 코스 맨 앞에 무조건 시드</em>(0단계)하도록 했다. (2) 평점 필터에서 픽은 평점과 무관하게 항상 유지. (3) 픽을 실제 카테고리에 맞는 슬롯으로 태깅해(맞는 슬롯 없으면 첫 슬롯) 같은 카테고리 중복 보강을 방지. (4) LLM 입력에 <code>is_pick</code> 플래그와 "오늘의 픽은 반드시 포함" 규칙을 추가해 LLM도 픽을 우선·자연스러운 사유와 함께 배치(결정론적 강제 포함이 최종 보장).</li>
+            <li>검증: <code>manage.py check</code> 0. E2E(을지로, 식당·카페 픽 2곳 + 명소 요청) 3/3 — 두 픽이 매번 모두 코스에 포함(평점 없는 합성 픽도 포함). 픽 없음·해석 실패·저평점·원거리 픽 엣지케이스는 0단계/필터 예외로 안전.</li>
+        </ul>
+    </div>
+
 </body>
 </html>
