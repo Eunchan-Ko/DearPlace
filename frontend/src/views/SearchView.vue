@@ -155,7 +155,7 @@
                   👥 {{ h.owners.length }}명이 찜
                 </span>
                 <span v-for="o in h.owners" :key="o.id" class="header-tag" style="font-size:0.65rem; padding:0.1rem 0.45rem;">
-                  {{ o.username }}{{ o.id === (user && user.id) ? ' (나)' : '' }}
+                  {{ o.display_name || o.nickname || o.username }}{{ o.id === (user && user.id) ? ' (나)' : '' }}
                 </span>
               </div>
             </template>

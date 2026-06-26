@@ -313,7 +313,12 @@ def get_group_hearts(request):
         if entry is None:
             entry = {"place": PlaceSerializer(h.place).data, "owners": [], "is_mine": False}
             by_place[h.place_id] = entry
-        entry["owners"].append({"id": h.user_id, "username": h.user.username})
+        entry["owners"].append({
+            "id": h.user_id,
+            "username": h.user.username,
+            "nickname": h.user.nickname or "",
+            "display_name": h.user.nickname or h.user.first_name or h.user.username,
+        })
         if h.user_id == user.id:
             entry["is_mine"] = True
 

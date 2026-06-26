@@ -623,5 +623,27 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>43. AI 다음 장소 추천 — 로딩 바 + 카페↔식당 카테고리 누수 차단</h2>
+        <ul>
+            <li><strong>로딩 피드백</strong>: 코스 상세(<code>CourseDetailView.vue</code>)의 'AI 다음 장소 추천'은 카카오 검색+LLM 호출로 수 초가 걸리는데, 진행 표시가 버튼 안의 작은 스피너뿐이라 멈춘 듯 보였다. <code>recommending</code> 동안 보이는 인디터미네이트 진행 바(<code>.ai-next-loading</code> + 슬라이딩 <code>.ai-next-progress-bar</code>, "AI가 어울리는 다음 장소를 찾고 있어요…")를 추가하고, 결과 목록은 <code>nextSuggestions.length &amp;&amp; !recommending</code>일 때만 노출하도록 했다.</li>
+            <li><strong>카페↔식당 누수 차단(다음 장소 추천)</strong>: 카카오는 카페를 <code>"음식점 &gt; 카페"</code>로 분류해, 사용자가 '맛집'을 골라도 <code>맛집</code> 검색·찜 후보에 카페가 섞여 <em>카페가 식당으로 추천</em>되는 케이스가 있었다. <code>recommend_next_place</code> 후보 수집 직후(평점 필터 앞)에 검증 단계를 추가 — 지정 종류가 카페/식당 계열이면 분류와 충돌하는 후보(맛집↔카페)를 제거한다(<code>STRICT_NEXT_CATEGORY_COARSE</code> 매핑, '디저트'→카페 포함).</li>
+            <li><strong>분류는 카카오 카테고리로만</strong>: 적대적 리뷰에서 상호명까지 분류에 넣으면 <code>"○○브런치"</code>·팥빙수 맛집처럼 <em>이름에 카페 토큰이 든 정상 식당</em>이 '맛집' 결과에서 잘못 제외되는 false-positive를 발견. 권위 있는 카카오 카테고리(<code>category_group_name</code> = '카페'/'음식점')만으로 판단하도록 <code>_coarse_category(p.category)</code>로 바꿔 해결했다.</li>
+            <li><strong>코스 생성 경로에도 동일 가드</strong>: 같은 누수가 <code>generate_course_personalized</code>(슬롯 기반 생성)에도 있었다(카페가 '맛집' 슬롯 후보로 태깅 → 식사 단계로 채워짐). 후보 슬롯 구성 직후 카카오 카테고리로 재분류해, 카페에서 식사(맛집) 슬롯 라벨을, 식당에서 '카페' 슬롯 라벨을 제거한다. 사용자가 지도에서 직접 고른 장소(<code>selected_places</code>)는 정정에서 제외해 선택을 존중한다.</li>
+            <li><strong>의도적 범위</strong>: 바/술집은 카카오가 <code>"음식점 &gt; 술집"</code>이라 <code>_coarse_category</code>가 '맛집'으로 잡는 한계가 있어 엄격 필터에서 제외(오탐 방지). 분류 불명(None)·명소·전시 후보는 보존한다.</li>
+            <li>검증: <code>manage.py check</code> 0, <code>CourseDetailView.vue</code> Vite 변환 200·오류 0. 라이브 호출(홍대·강남) — <code>category=맛집</code> → 결과 전부 음식점(카페 0건), <code>category=카페</code> → 전부 카페(식당 0건)로 누수 없음. 9개 에이전트 적대적 리뷰로 확정 5건 중 카테고리-분류 false-positive와 생성 경로 범위 누락을 반영(바/술집 한계는 문서화된 범위로 유지).</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>44. 탐색 화면 '그룹이 찜한 곳' 구성원 표시를 아이디 → 닉네임으로</h2>
+        <ul>
+            <li><strong>증상</strong>: <code>/search/</code>의 '그룹이 찜한 곳' 탭에서 각 장소를 찜한 구성원 칩이 닉네임이 아닌 아이디(<code>username</code>, 예: <code>user6</code>)로 표시됐다.</li>
+            <li><strong>원인</strong>: <code>places/views.py get_group_hearts</code>가 owner를 <code>{"id", "username"}</code>로만 직렬화해 프론트에 닉네임이 전달되지 않았고, <code>SearchView.vue</code>는 <code>{{ o.username }}</code>를 그대로 출력했다.</li>
+            <li><strong>수정</strong>: owner 직렬화에 <code>nickname</code>·<code>display_name</code>(= <code>nickname or first_name or username</code>, <code>serialize_user</code> 규칙과 동일)을 추가하고, <code>SearchView.vue</code> 구성원 칩을 <code>{{ o.display_name || o.nickname || o.username }}</code>로 바꿨다('(나)' 표기 유지).</li>
+            <li>검증: <code>manage.py check</code> 0, <code>SearchView.vue</code> Vite 변환 200·오류 0. Django 셸로 실제 그룹 찜 owner 페이로드에 <code>nickname='김준형'</code>·<code>display_name='김준형'</code>이 채워짐 확인(이전엔 <code>user6</code>만 노출).</li>
+        </ul>
+    </div>
+
 </body>
 </html>
