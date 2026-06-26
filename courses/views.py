@@ -2,6 +2,7 @@ import os
 import random
 import json          # JSON 직렬화/역직렬화를 위해 필요
 import requests      # 외부 API(Google Maps 등) 호출을 위해 필요
+from collections import Counter
 from django.shortcuts import render
 from django.conf import settings
 from django.db.models import Count
@@ -485,6 +486,23 @@ def _route_or_default(p1, p2):
     return 0, 0
 
 
+# 요청 슬롯을 _coarse_category가 내는 거친 분류로 매핑(카테고리별 중복 상한 계산용).
+# 식사 슬롯은 모두 '맛집'으로 본다. 매핑에 없으면 None → 상한 미적용(보수적).
+_SLOT_COARSE_MAP = {
+    '카페': '카페', '디저트': '카페', '테마카페': '카페',
+    '맛집': '맛집',
+    '바/술집': '바/술집',
+    '전시': '전시',
+    '명소': '명소', '공원': '명소', '산책': '명소', '전망': '명소',
+}
+
+
+def _slot_to_coarse(slot):
+    if slot in MEAL_DEFS:
+        return '맛집'
+    return _SLOT_COARSE_MAP.get(slot)
+
+
 def _slot_score(labels):
     """장소가 채우는 슬롯들 중 가장 이른 시간대를 정렬 키로 사용."""
     scores = []
@@ -592,13 +610,16 @@ def call_ai_for_course(region, required_slots, places_data, people_type='', meet
 
 규칙:
 - 반드시 위 목록에 존재하는 place_id만 사용하세요. 목록에 없는 id는 절대 생성하지 마세요.
-- 각 구성요소(식사/카테고리)를 최소 한 곳 이상 포함하세요.
+- 각 장소의 "slots"는 그 장소가 채울 수 있는 구성요소 목록입니다. 장소는 반드시 자신의 "slots" 안에 있는 구성요소로만 쓰고, "slots"에 없는 구성요소 자리에는 절대 넣지 마세요. (예: "slots"가 ["카페"]뿐인 장소를 '맛집'이나 '공원' 자리에 쓰지 마세요.)
+- "포함해야 할 구성요소"를 각각 정확히 한 곳씩만 채우세요. 같은 구성요소나 같은 종류의 장소를 두 곳 이상 넣지 마세요. 특히 카페(카카오 분류 "음식점 > 카페")는 코스 전체에서 '카페' 한 곳만 허용되며, 카페를 두 곳 넣는 것은 금지입니다.
+- 한 장소는 하나의 구성요소만 담당합니다. 식사 구성요소가 여러 개면(예: 점심·저녁) 서로 다른 식당을 각각 배치하세요.
+- 어떤 구성요소에 맞는 장소가 목록에 없으면 그 구성요소는 생략하세요. 다른 종류의 장소로 대체하거나 같은 카테고리를 중복해서 채우지 마세요.
 - 배달/포장 전문점 등 직접 방문해 머물 수 없는 장소는 제외하세요.
 - {theme_rule}
 - rating(평점) 값이 있으면 가능한 한 평점이 높은 장소를 우선 선택하세요.
 - 연속한 장소는 서로 도보 20분(약 1.3km) 이내가 되도록 가까운 장소끼리 묶으세요.
 - 만남 시간과 식사 시간대를 고려해 자연스러운 시간 순서로 배치하세요.
-- 장소 개수는 구성요소 수에 맞춰 구성하세요.
+- steps의 장소 수는 실제로 채운 구성요소 수와 같아야 하며, 같은 카테고리를 중복하지 않습니다.
 - 동행({people_type or '함께'})에 어울리는 톤으로 제목과 설명을 작성하세요.
 
 응답은 아래 JSON 형식으로만 반환하세요:
@@ -1179,7 +1200,13 @@ def generate_course_personalized(request):
     except Exception:
         ai_result = None
 
-    # 6) LLM이 돌려준 place_id 검증 — 후보에 없는 id는 전부 폐기
+    # 6) LLM이 돌려준 place_id 검증 — 후보에 없는 id는 전부 폐기.
+    #    같은 거친 카테고리(coarse)가 '요청된 슬롯 수'보다 많이 들어가지 않도록 상한을 둔다.
+    #    (예: '카페' 슬롯 1개인데 LLM이 카페 2곳을 넣으면 두 번째 카페는 제외 — 음식점>카페 중복 차단.
+    #     점심·저녁처럼 식사가 2개면 '맛집' 상한도 2라 서로 다른 식당 2곳은 그대로 허용된다.)
+    coarse_budget = Counter(c for c in (_slot_to_coarse(s) for s in required_slots) if c)
+    coarse_used = Counter()
+    selected_ids = {p.id for p in selected_places if p}
     pref_ids = []
     reasons = {}
     steps = ai_result.get('steps') if isinstance(ai_result, dict) else None
@@ -1189,10 +1216,21 @@ def generate_course_personalized(request):
                 pid = int(step.get('place_id'))
             except (TypeError, ValueError):
                 continue
-            if pid in candidates_by_id:
-                if pid not in pref_ids:
-                    pref_ids.append(pid)
-                reasons.setdefault(pid, step.get('reason', ''))
+            if pid not in candidates_by_id or pid in pref_ids:
+                continue
+            coarse = _coarse_category(candidates_by_id[pid].category)
+            over_budget = (
+                coarse is not None
+                and coarse in coarse_budget
+                and coarse_used[coarse] >= coarse_budget[coarse]
+            )
+            # 사용자가 직접 고른 장소는 상한과 무관하게 유지한다.
+            if over_budget and pid not in selected_ids:
+                continue
+            pref_ids.append(pid)
+            reasons.setdefault(pid, step.get('reason', ''))
+            if coarse is not None:
+                coarse_used[coarse] += 1
 
     # 7) 최종 코스 구성 (LLM 선호 + 결정론적 슬롯 보강/동선)
     final_places = _build_course_places(pref_ids, candidates_by_id, candidate_slots, required_slots)
