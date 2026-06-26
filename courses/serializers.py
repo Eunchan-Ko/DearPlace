@@ -12,10 +12,16 @@ class CourseDetailSerializer(serializers.ModelSerializer):
 
 class ReviewSerializer(serializers.ModelSerializer):
     username = serializers.CharField(source='user.username', read_only=True)
+    display_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Review
         fields = '__all__'
+
+    def get_display_name(self, obj):
+        if not obj.user:
+            return ''
+        return obj.user.nickname or obj.user.first_name or obj.user.username
 
 
 class CourseSerializer(serializers.ModelSerializer):

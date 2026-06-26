@@ -1,60 +1,82 @@
 <template>
-  <div class="review-section-card">
-    <h3 class="review-section-title">✍️ 코스 평가 및 후기</h3>
-
-    <!-- Rating selection -->
-    <div class="stars-selection-row">
-      <button
-        class="star-input-btn"
-        v-for="star in 5"
-        :key="star"
-        :class="{ active: star <= rating }"
-        @click="$emit('update:rating', star)"
-      >★</button>
-      <span style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); margin-left: 0.5rem;">{{ rating }}점</span>
+  <section class="review-section-card">
+    <div class="review-community-header">
+      <h3 class="review-section-title">💬 코스 커뮤니티</h3>
+      <span class="review-count-badge">후기 {{ reviews.length }}개</span>
     </div>
 
-    <!-- Input comments -->
-    <textarea
-      class="review-textarea"
-      :value="content"
-      @input="$emit('update:content', $event.target.value)"
-      placeholder="이 코스의 분위기나 동선에 대한 피드백을 자유롭게 남겨주세요. 후기 작성 시 +1p 적립!"
-    ></textarea>
+    <!-- Write a review -->
+    <div class="review-write-box">
+      <!-- Rating selection -->
+      <div class="stars-selection-row">
+        <button
+          class="star-input-btn"
+          v-for="star in 5"
+          :key="star"
+          :class="{ active: star <= rating }"
+          @click="$emit('update:rating', star)"
+        >★</button>
+        <span style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); margin-left: 0.5rem;">{{ rating }}점</span>
+      </div>
 
-    <label class="anonymous-checkbox-row">
-      <input
-        type="checkbox"
-        :checked="anonymous"
-        @change="$emit('update:anonymous', $event.target.checked)"
-      >
-      <span>익명으로 후기 등록</span>
-    </label>
+      <!-- Input comments -->
+      <textarea
+        class="review-textarea"
+        :value="content"
+        @input="$emit('update:content', $event.target.value)"
+        placeholder="이 코스의 분위기나 동선에 대한 피드백을 자유롭게 남겨주세요. 후기 작성 시 +1p 적립!"
+      ></textarea>
 
-    <button
-      class="btn btn-primary btn-block"
-      @click="$emit('submit')"
-      :disabled="submitting || !content"
-    >
-      <span v-if="!submitting">후기 작성 완료 (+1p)</span>
-      <span v-else class="spinner" style="width: 1.25rem; height: 1.25rem; border-width: 2px;"></span>
-    </button>
+      <div class="review-write-actions">
+        <label class="anonymous-checkbox-row">
+          <input
+            type="checkbox"
+            :checked="anonymous"
+            @change="$emit('update:anonymous', $event.target.checked)"
+          >
+          <span>익명으로 후기 등록</span>
+        </label>
 
-    <!-- Reviews List Feed -->
-    <div class="existing-reviews-list" v-if="reviews.length > 0">
-      <div class="review-card fade-in" v-for="rev in reviews" :key="rev.id">
-        <div class="review-header-line">
-          <span class="reviewer-name">{{ rev.is_anonymous ? '익명회원' : rev.username }}</span>
-          <span class="reviewer-stars">{{ '★'.repeat(rev.rating) }}{{ '☆'.repeat(5 - rev.rating) }}</span>
-        </div>
-        <p class="review-body-text">{{ rev.content }}</p>
+        <button
+          class="btn btn-primary review-submit-btn"
+          @click="$emit('submit')"
+          :disabled="submitting || !content"
+        >
+          <span v-if="!submitting">후기 작성 완료 (+1p)</span>
+          <span v-else class="spinner" style="width: 1.25rem; height: 1.25rem; border-width: 2px;"></span>
+        </button>
       </div>
     </div>
-  </div>
+
+    <!-- Reviews List Feed (최신순) -->
+    <ul class="review-feed" v-if="sortedReviews.length > 0">
+      <li class="review-item fade-in" v-for="rev in sortedReviews" :key="rev.id">
+        <div class="review-avatar" :class="{ anon: rev.is_anonymous }" aria-hidden="true">{{ reviewerInitial(rev) }}</div>
+        <div class="review-body">
+          <div class="review-meta">
+            <span class="reviewer-name">{{ reviewerName(rev) }}</span>
+            <span class="reviewer-stars" :aria-label="`${rev.rating}점`">
+              <span class="star-filled">{{ filledStars(rev) }}</span><span class="star-empty">{{ emptyStars(rev) }}</span>
+            </span>
+            <time
+              class="review-time"
+              v-if="rev.created_at"
+              :datetime="rev.created_at"
+              :title="absoluteTime(rev.created_at)"
+            >{{ formatReviewTime(rev.created_at) }}</time>
+          </div>
+          <p class="review-text">{{ rev.content }}</p>
+        </div>
+      </li>
+    </ul>
+    <p class="review-empty" v-else>아직 후기가 없어요. 이 코스의 첫 후기를 남겨보세요! ✍️</p>
+  </section>
 </template>
 
 <script setup>
-defineProps({
+import { computed } from 'vue';
+
+const props = defineProps({
   reviews: { type: Array, default: () => [] },
   rating: { type: Number, default: 5 },
   content: { type: String, default: '' },
@@ -63,6 +85,56 @@ defineProps({
 });
 
 defineEmits(['update:rating', 'update:content', 'update:anonymous', 'submit']);
+
+// 최신 후기가 위로 오도록 정렬(작성 시간 desc, 동률이면 id desc)
+const sortedReviews = computed(() =>
+  [...props.reviews].sort((a, b) => {
+    const tb = new Date(b.created_at || 0).getTime();
+    const ta = new Date(a.created_at || 0).getTime();
+    return tb - ta || (b.id || 0) - (a.id || 0);
+  }),
+);
+
+function clampRating(rev) {
+  return Math.max(0, Math.min(5, Number(rev.rating) || 0));
+}
+function filledStars(rev) {
+  return '★'.repeat(clampRating(rev));
+}
+function emptyStars(rev) {
+  return '★'.repeat(5 - clampRating(rev));
+}
+
+function reviewerName(rev) {
+  if (rev.is_anonymous) return '익명회원';
+  return rev.display_name || rev.username || '회원';
+}
+function reviewerInitial(rev) {
+  const name = reviewerName(rev).trim();
+  return name ? name.charAt(0).toUpperCase() : '?';
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+
+// 7일 이내는 상대 시간(방금 전/N분 전/N시간 전/N일 전), 그 이후는 절대 날짜
+function formatReviewTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (diffMin < 1) return '방금 전';
+  if (diffMin < 60) return `${diffMin}분 전`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}시간 전`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}일 전`;
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+}
+
+function absoluteTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 </script>
 
 <style scoped>
@@ -73,15 +145,54 @@ defineEmits(['update:rating', 'update:content', 'update:anonymous', 'submit']);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
   border-radius: var(--border-radius-lg);
-  padding: 1.65rem;
-  margin-top: 1.35rem;
+  padding: 1.85rem 2rem;
+  margin-top: 1.75rem;
+  width: 100%;
+}
+
+.review-community-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.35rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
 
 .review-section-title {
-  font-size: 1.1rem;
+  font-size: 1.25rem;
   font-weight: 800;
   color: var(--text-primary);
-  margin-bottom: 1.2rem;
+}
+
+.review-count-badge {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: rgba(0, 0, 0, 0.05);
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+}
+
+/* Write box */
+.review-write-box {
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  border-radius: var(--border-radius-md);
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.review-write-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.review-submit-btn {
+  min-width: 180px;
 }
 
 /* Stars rating selection */
@@ -118,7 +229,7 @@ defineEmits(['update:rating', 'update:content', 'update:anonymous', 'submit']);
   resize: none;
   font-family: inherit;
   font-size: 0.9rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.85rem;
   background: rgba(255, 255, 255, 0.75);
 }
 
@@ -134,7 +245,6 @@ defineEmits(['update:rating', 'update:content', 'update:anonymous', 'submit']);
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-secondary);
-  margin-bottom: 1.15rem;
   cursor: pointer;
   user-select: none;
 }
@@ -144,47 +254,115 @@ defineEmits(['update:rating', 'update:content', 'update:anonymous', 'submit']);
   cursor: pointer;
 }
 
-/* Existing Reviews List */
-.existing-reviews-list {
+/* Reviews feed — vertical comment list */
+.review-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  margin-top: 1.25rem;
-  max-height: 250px;
-  overflow-y: auto;
-  padding-right: 0.25rem;
 }
 
-.review-card {
-  background: white;
-  border: 1px solid rgba(0, 0, 0, 0.03);
-  border-radius: var(--border-radius-md);
-  padding: 1rem;
+.review-item {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.01);
+  gap: 0.85rem;
+  padding: 1.05rem 0.25rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
 }
 
-.review-header-line {
+.review-item:first-child {
+  border-top: none;
+  padding-top: 0.35rem;
+}
+
+.review-avatar {
+  flex: 0 0 auto;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  font-size: 0.75rem;
-  font-weight: 700;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #fff;
+  background: linear-gradient(135deg, #f6a5b8, #e86f86);
+  box-shadow: 0 3px 8px rgba(232, 111, 134, 0.22);
+  user-select: none;
+}
+
+.review-avatar.anon {
+  background: linear-gradient(135deg, #c7ccd6, #9aa3b2);
+  box-shadow: 0 3px 8px rgba(154, 163, 178, 0.22);
+}
+
+.review-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.review-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.3rem;
 }
 
 .reviewer-name {
+  font-weight: 800;
+  font-size: 0.9rem;
   color: var(--text-primary);
 }
 
 .reviewer-stars {
+  font-size: 0.85rem;
+  letter-spacing: 0.5px;
+  line-height: 1;
+}
+
+.reviewer-stars .star-filled {
   color: #ecc94b;
 }
 
-.review-body-text {
-  font-size: 0.85rem;
+.reviewer-stars .star-empty {
+  color: rgba(0, 0, 0, 0.16);
+}
+
+.review-time {
+  margin-left: auto;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.review-text {
+  font-size: 0.9rem;
   color: #4a5568;
-  line-height: 1.4;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.review-empty {
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 2.5rem 1rem;
+  background: rgba(255, 255, 255, 0.4);
+  border-radius: var(--border-radius-md);
+  border: 1px dashed rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 640px) {
+  .review-section-card {
+    padding: 1.4rem 1.15rem;
+  }
+  .review-time {
+    margin-left: 0;
+    width: 100%;
+  }
 }
 </style>

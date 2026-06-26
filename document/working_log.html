@@ -676,5 +676,17 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>48. 코스 후기 섹션 리디자인 — 그리드 카드 → 댓글 리스트 + 작성 시간</h2>
+        <ul>
+            <li><strong>요청</strong>: 후기가 그리드 카드(<code>repeat(auto-fill, minmax(300px,1fr))</code>)로 흩어져 보여 어색했다. 댓글 리스트 형식 + 작성 시간 표시를 원함.</li>
+            <li><strong>프론트(<code>ReviewList.vue</code>)</strong>: 그리드를 세로 댓글 피드(<code>&lt;ul&gt;</code>)로 교체했다. 각 항목은 아바타(이니셜, 익명은 회색) + 이름 + 별점(채움/빈 별 구분) + 작성 시간, 그 아래 본문으로 구성. 시간은 7일 이내 상대 표기(방금 전/N분 전/N시간 전/N일 전), 그 이후 절대 날짜(YYYY.MM.DD), <code>title</code>에 정확한 일시. 최신순 정렬(<code>created_at</code> desc).</li>
+            <li><strong>백엔드(<code>ReviewSerializer</code>)</strong>: 후기 작성자 닉네임 표시용 <code>display_name</code>(= <code>nickname or first_name or username</code>)을 추가(시간 <code>created_at</code>은 <code>fields='__all__'</code>로 이미 노출).</li>
+            <li><strong>배치(<code>CourseDetailView.vue</code>)</strong>: 후기를 좌측 사이드바 안이 아니라 분할 레이아웃 아래 전체 폭 커뮤니티 섹션(<code>.course-community</code>)으로 옮겨 피드가 넓게 흐르도록 했다.</li>
+            <li><strong>데모 데이터</strong>: 시연용 후기 시드 커맨드 <code>seed_demo_reviews</code> 추가(데모 유저가 공개 코스에 별점·후기 작성, <code>--reset</code> 지원). 합성이 아닌 데모 데이터임을 코드로 명시.</li>
+            <li>검증: Vite 변환 <code>ReviewList.vue</code> HTTP 200·오류 0, 신규 마크업(<code>review-feed</code>/<code>review-time</code>/<code>review-avatar</code>/<code>sortedReviews</code>) 반영 확인. 시간 포맷 로직(상대/절대) 단위 점검.</li>
+        </ul>
+    </div>
+
 </body>
 </html>

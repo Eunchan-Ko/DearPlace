@@ -124,17 +124,6 @@
             <span v-else class="spinner" style="width: 1rem; height: 1rem; border-width: 2px;"></span>
           </button>
         </div>
-
-        <!-- Ratings and Reviews section -->
-        <ReviewList
-          v-if="showReviewSection"
-          :reviews="reviews"
-          v-model:rating="reviewRating"
-          v-model:content="reviewContent"
-          v-model:anonymous="reviewAnonymous"
-          :submitting="submittingReview"
-          @submit="submitReview"
-        />
       </div>
 
       <!-- Right map view panel -->
@@ -142,6 +131,18 @@
         <div id="map" class="map-canvas"></div>
       </div>
     </div>
+
+    <!-- Community: wide reviews section under the split layout -->
+    <ReviewList
+      v-if="showReviewSection"
+      class="course-community"
+      :reviews="reviews"
+      v-model:rating="reviewRating"
+      v-model:content="reviewContent"
+      v-model:anonymous="reviewAnonymous"
+      :submitting="submittingReview"
+      @submit="submitReview"
+    />
 
     <!-- Public Course Save Confirm Modal -->
     <BaseModal v-model="showPublicSaveModal" max-width="440px">
