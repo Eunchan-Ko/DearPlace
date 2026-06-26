@@ -13,6 +13,7 @@ class CourseDetailSerializer(serializers.ModelSerializer):
 class ReviewSerializer(serializers.ModelSerializer):
     username = serializers.CharField(source='user.username', read_only=True)
     display_name = serializers.SerializerMethodField()
+    profile_image_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Review
@@ -22,6 +23,13 @@ class ReviewSerializer(serializers.ModelSerializer):
         if not obj.user:
             return ''
         return obj.user.nickname or obj.user.first_name or obj.user.username
+
+    def get_profile_image_url(self, obj):
+        # 익명 후기는 프로필 사진을 노출하지 않는다(신원 추정 방지).
+        if obj.is_anonymous or not obj.user:
+            return ''
+        from accounts.views import _profile_image_url
+        return _profile_image_url(obj.user)
 
 
 class CourseSerializer(serializers.ModelSerializer):

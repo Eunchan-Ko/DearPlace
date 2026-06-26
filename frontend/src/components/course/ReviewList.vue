@@ -51,7 +51,16 @@
     <!-- Reviews List Feed (최신순) -->
     <ul class="review-feed" v-if="sortedReviews.length > 0">
       <li class="review-item fade-in" v-for="rev in sortedReviews" :key="rev.id">
-        <div class="review-avatar" :class="{ anon: rev.is_anonymous }" aria-hidden="true">{{ reviewerInitial(rev) }}</div>
+        <div class="review-avatar" :class="{ anon: rev.is_anonymous }" aria-hidden="true">
+          <img
+            v-if="showPhoto(rev)"
+            class="review-avatar-img"
+            :src="rev.profile_image_url"
+            alt=""
+            @error="onAvatarError(rev)"
+          >
+          <span v-else>{{ reviewerInitial(rev) }}</span>
+        </div>
         <div class="review-body">
           <div class="review-meta">
             <span class="reviewer-name">{{ reviewerName(rev) }}</span>
@@ -74,7 +83,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { ref, computed } from 'vue';
 
 const props = defineProps({
   reviews: { type: Array, default: () => [] },
@@ -112,6 +121,15 @@ function reviewerName(rev) {
 function reviewerInitial(rev) {
   const name = reviewerName(rev).trim();
   return name ? name.charAt(0).toUpperCase() : '?';
+}
+
+// 프로필 사진이 있고(익명 아님), 로딩에 실패하지 않았으면 사진을, 아니면 이니셜을 보여준다.
+const failedAvatars = ref({});
+function showPhoto(rev) {
+  return Boolean(rev.profile_image_url) && !rev.is_anonymous && !failedAvatars.value[rev.id];
+}
+function onAvatarError(rev) {
+  failedAvatars.value = { ...failedAvatars.value, [rev.id]: true };
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -294,6 +312,14 @@ function absoluteTime(iso) {
 .review-avatar.anon {
   background: linear-gradient(135deg, #c7ccd6, #9aa3b2);
   box-shadow: 0 3px 8px rgba(154, 163, 178, 0.22);
+}
+
+.review-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
 }
 
 .review-body {

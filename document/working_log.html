@@ -688,5 +688,25 @@
         </ul>
     </div>
 
+    <div class="commit-group">
+        <h2>49. 코스 페이지 하단 스크롤 튐 수정 — 배경 글로우를 viewport 고정으로</h2>
+        <ul>
+            <li><strong>증상</strong>: 커뮤니티(후기) 섹션으로 페이지가 길어진 뒤, 스크롤을 맨 아래까지 내리면 화면이 찔끔찔끔 위로 튀어 하단에 멈추지 않았다.</li>
+            <li><strong>원인</strong>: <code>index.html</code>이 깔아두는 장식용 배경 글로우 <code>.bg-glow</code> 3개가 <code>common.css</code>에서 <code>position: absolute</code>라 <strong>문서 전체 높이</strong> 기준으로 배치된다. 특히 <code>.bg-glow-2</code>는 <code>bottom:-100px</code>(콘텐츠 끝보다 아래)에 있고 <code>floatGlow</code> 애니메이션이 매 프레임 <code>translate(50px,30px) scale(1.1)</code>로 움직여, <strong>문서 스크롤 높이가 계속 미세하게 변해</strong> 맨 아래 스크롤 위치가 재조정되며 튐이 발생. 페이지가 짧을 땐 맨 아래까지 스크롤할 일이 없어 드러나지 않았다.</li>
+            <li><strong>수정(<code>static/css/common.css</code>)</strong>: <code>.bg-glow</code>를 <code>position: absolute → fixed</code>로 변경. 뷰포트에 고정되어 애니메이션이 문서 높이에 영향을 주지 않으므로 튐이 사라지고, 페이지가 콘텐츠(커뮤니티 섹션) 하단에 정확히 끝난다. 전역 장식 배경이라 모든 페이지에 동일 적용되며 부작용 없음.</li>
+            <li>검증: <code>npm run build</code> 성공(오류 0). Vite HMR로 즉시 반영.</li>
+        </ul>
+    </div>
+
+    <div class="commit-group">
+        <h2>50. 후기 피드 아바타에 실제 프로필 사진 로딩</h2>
+        <ul>
+            <li><strong>질문/증상</strong>: 후기 피드가 이니셜 아바타만 보여줘, 프로필 사진이 있는 사용자도 사진이 뜨지 않았다(<code>ReviewSerializer</code>에 사진 URL 필드가 없었음).</li>
+            <li><strong>백엔드(<code>ReviewSerializer</code>)</strong>: 프로필 사진은 파일(<code>media/profile_images/user_&lt;id&gt;.&lt;ext&gt;</code>)로 저장되고 <code>accounts.views._profile_image_url</code>로 노출된다. <code>profile_image_url</code>(SerializerMethodField)을 추가해 이 헬퍼를 재사용하되, <strong>익명 후기는 신원 추정 방지를 위해 빈 문자열</strong>을 반환한다.</li>
+            <li><strong>프론트(<code>ReviewList.vue</code>)</strong>: 아바타에 <code>&lt;img&gt;</code> 추가 — 사진 URL이 있고 익명이 아니며 로딩 실패가 없을 때만 사진을, 아니면 기존 이니셜(원형, 익명은 회색)로 폴백(<code>@error</code> 시 graceful fallback). <code>/media</code>는 Vite dev 프록시로 Django가 서빙.</li>
+            <li>검증: <code>manage.py check</code> 0, <code>ReviewList.vue</code> Vite 변환 200·오류 0. Django 셸 — 사진 보유 사용자(user_6.png)의 비익명 후기 직렬화 시 <code>profile_image_url='/media/profile_images/user_6.png'</code>, 익명 후기는 <code>''</code> 확인.</li>
+        </ul>
+    </div>
+
 </body>
 </html>
